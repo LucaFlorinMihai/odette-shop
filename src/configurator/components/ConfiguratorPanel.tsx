@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { CalendarDays, Candy, Check, Cherry, Droplets, Info, Lock, RotateCcw, Sparkles } from 'lucide-react'
 import {
   FROSTING_COLOR_OPTIONS,
@@ -54,6 +54,7 @@ const TEXT = {
     extraGroup: 'Decorațiuni extra',
     selected: 'Selectat',
     summary: 'Vezi rezumatul tortului',
+    summaryShort: 'Vezi rezumatul',
     estimate: 'Preț estimat',
     earliest: 'Disponibil cel mai devreme:',
     reset: 'Resetează configurația',
@@ -79,6 +80,7 @@ const TEXT = {
     extraGroup: 'Extra decorations',
     selected: 'Selected',
     summary: 'See your cake summary',
+    summaryShort: 'See the summary',
     estimate: 'Estimated price',
     earliest: 'Earliest available:',
     reset: 'Reset the configuration',
@@ -413,6 +415,45 @@ export default function ConfiguratorPanel({ config, onChange, onOpenSummary, onR
   // altfel HTML-ul ar conține data build-ului.
   const [deliveryLabel, setDeliveryLabel] = useState('')
 
+  // Pe telefon butonul cu prețul e abia la final, după cei 5 pași: până ajunge acolo,
+  // clientul vede prețul într-o bară fixă jos (doar sub lg, unde panoul nu stă lângă tort).
+  const endRef = useRef<HTMLDivElement>(null)
+  const [endBelow, setEndBelow] = useState(false)
+  // La fiecare derulare (nu IntersectionObserver: un salt direct din subsol în vârf,
+  // ca la atingerea barei de sus pe iPhone, nu trece prin buton și n-ar anunța nimic)
+  useEffect(() => {
+    let frame = 0
+    const check = () => {
+      frame = 0
+      const el = endRef.current
+      if (el) setEndBelow(el.getBoundingClientRect().top > window.innerHeight)
+    }
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(check)
+    }
+    check()
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
+    return () => {
+      window.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+      cancelAnimationFrame(frame)
+    }
+  }, [])
+
+  // Butonul WhatsApp (fix, dreapta-jos pe tot site-ul) urcă deasupra barei cât timp ea se vede
+  useEffect(() => {
+    const phone = window.matchMedia('(max-width: 1023.98px)')
+    const root = document.documentElement
+    const apply = () => root.style.setProperty('--wa-lift', endBelow && phone.matches ? '72px' : '0px')
+    apply()
+    phone.addEventListener('change', apply)
+    return () => {
+      phone.removeEventListener('change', apply)
+      root.style.removeProperty('--wa-lift')
+    }
+  }, [endBelow])
+
   useEffect(() => {
     setDeliveryLabel(getEarliestDeliveryLabel(new Date(), lang))
   }, [lang])
@@ -651,7 +692,7 @@ export default function ConfiguratorPanel({ config, onChange, onOpenSummary, onR
       </StepCard>
 
       {/* La final: prețul și rezumatul într-un singur buton (bonul complet e în rezumat) */}
-      <div className="mt-2">
+      <div ref={endRef} className="mt-2">
         <button
           type="button"
           onClick={onOpenSummary}
@@ -685,6 +726,22 @@ export default function ConfiguratorPanel({ config, onChange, onOpenSummary, onR
           {t.reset}
         </button>
       </div>
+
+      {endBelow && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-4 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 shadow-[0_-6px_20px_rgba(15,23,42,0.08)] backdrop-blur-md lg:hidden">
+          <button
+            type="button"
+            onClick={onOpenSummary}
+            className="mx-auto flex w-full max-w-md items-center justify-between gap-3 rounded-full bg-[#1D3587] py-1.5 pl-5 pr-1.5 text-left text-white transition-colors hover:bg-[#142663] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D3587] focus-visible:ring-offset-2"
+          >
+            <span className="text-sm font-semibold">{t.summaryShort}</span>
+            <span className="rounded-full bg-white px-3.5 py-1 text-right leading-tight text-[#1D3587]">
+              <span className="block text-[9px] font-semibold uppercase tracking-[0.12em] text-slate2">{t.estimate}</span>
+              <span className="block font-serif text-base font-bold">{formatLei(price.total, lang)}</span>
+            </span>
+          </button>
+        </div>
+      )}
     </div>
   )
 }

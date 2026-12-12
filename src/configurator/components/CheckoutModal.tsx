@@ -189,8 +189,9 @@ const EMPTY_FORM: FormState = {
 
 const SITE = 'https://www.odette-confiserie.ro'
 
+// text-base pe telefon: Safari pe iPhone mărește pagina când un câmp are text sub 16px
 const inputClass = (hasError: boolean) =>
-  `w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-royal/30 ${
+  `w-full rounded-xl border bg-white px-3.5 py-2.5 text-base sm:text-sm text-ink placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-royal/30 ${
     hasError ? 'border-crimson focus:border-crimson' : 'border-line focus:border-royal'
   }`
 

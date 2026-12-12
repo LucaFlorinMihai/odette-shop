@@ -136,7 +136,7 @@ export default function QuoteRequestForm({ rows, price }: QuoteRequestFormProps)
   }
 
   const field =
-    'mt-1 w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm text-ink focus:border-royal focus:outline-none focus:ring-2 focus:ring-royal/20'
+    'mt-1 w-full rounded-xl border border-line bg-white px-3 py-2.5 text-base sm:text-sm text-ink focus:border-royal focus:outline-none focus:ring-2 focus:ring-royal/20'
   const label = 'text-xs font-semibold text-slate2'
 
   return (

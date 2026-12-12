@@ -56,7 +56,8 @@ export function envFromDeno(get: (name: string) => string | undefined): Env {
     stripeSecretKey: env('STRIPE_SECRET_KEY').trim(),
     stripeWebhookSecret: env('STRIPE_WEBHOOK_SECRET').trim(),
     resendKey: env('RESEND_API_KEY'),
-    shopEmail: env('ENQUIRY_TO', 'odette.confiserie@gmail.com'),
+    // Fără spații, ghilimele sau rânduri noi lipite din greșeală în Dashboard
+    shopEmail: env('ENQUIRY_TO', 'odette.confiserie@gmail.com').trim().replace(/^["']+|["']+$/g, ''),
     from: env('ENQUIRY_FROM', 'Odette Confiserie <onboarding@resend.dev>'),
   }
 }

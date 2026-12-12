@@ -40,7 +40,8 @@ const WhatsAppButton = ({ language }) => {
       title={label}
       // gtag only exists as a queue until analytics consent loads GA, so this sends nothing without consent
       onClick={() => window.gtag && window.gtag('event', 'whatsapp_click')}
-      className={`fixed bottom-5 right-5 z-40 flex items-center justify-center w-14 h-14 rounded-full ${christmasOn ? festiveColors : 'bg-[#25D366] text-white'} shadow-xl hover:scale-105 transition`}
+      // --wa-lift: pagini cu o bară fixă jos (configuratorul pe telefon) ridică butonul deasupra ei
+      className={`fixed bottom-[calc(1.25rem+var(--wa-lift,0px))] right-5 z-40 flex items-center justify-center w-14 h-14 rounded-full ${christmasOn ? festiveColors : 'bg-[#25D366] text-white'} shadow-xl hover:scale-105 transition-all`}
     >
       <WhatsAppIcon className="w-8 h-8" />
     </a>
