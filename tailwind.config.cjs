@@ -5,6 +5,15 @@ module.exports = {
   ],
   theme: {
     extend: {
+      // Culorile configuratorului de tort (src/configurator); royal = navy-ul brandului
+      colors: {
+        royal: { DEFAULT: '#1e3a8a', dark: '#172e6e' },
+        crimson: { DEFAULT: '#B21D2B' },
+        studio: '#F4F6F9',
+        ink: '#111827',
+        slate2: '#64748B',
+        line: '#E2E8F0',
+      },
       fontFamily: {
         // Every `font-serif` heading uses Playfair Display (self-hosted, see root.jsx)
         serif: ['"Playfair Display Variable"', 'Georgia', 'serif'],

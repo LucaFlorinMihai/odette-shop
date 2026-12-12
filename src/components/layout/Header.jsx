@@ -65,6 +65,10 @@ const Header = ({ language, setLanguage }) => {
             <Link to="/shop" className={navLinkClass}>
               {t.shopNav}
             </Link>
+            {/* Only from xl: between lg and xl five links would run into the logo */}
+            <Link to="/configurator-tort" className={`hidden xl:inline ${navLinkClass}`}>
+              {t.configuratorNav}
+            </Link>
             <a
               href={weddingOfferUrl}
               target="_blank"
@@ -145,6 +149,9 @@ const Header = ({ language, setLanguage }) => {
               </Link>
               <Link to="/shop" onClick={closeMenu} className={mobileLinkClass}>
                 {t.shopNav}
+              </Link>
+              <Link to="/configurator-tort" onClick={closeMenu} className={mobileLinkClass}>
+                {t.configuratorNav}
               </Link>
               <a
                 href={weddingOfferUrl}

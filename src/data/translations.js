@@ -7,6 +7,7 @@ export const translations = {
     // Header
     home: 'Acasă',
     shopNav: 'Meniu',
+    configuratorNav: 'Configurator',
     weddingNav: 'Ofertă evenimente',
     cakes: 'Torturi',
     pastries: 'Prăjituri',
@@ -216,6 +217,8 @@ export const translations = {
       decorNote: 'Pozele de la secțiunea "Arome" sunt decorurile standard pentru fiecare tort, realizăm decoruri personalizate la cerere.',
       orderTitle: 'Cum comand un tort?',
       orderCta: 'Contactează-ne',
+      configuratorText: 'Sau configurează-ți tortul în 3D, vezi prețul pe loc și comandă online.',
+      configuratorCta: 'Deschide configuratorul',
       orderSteps: [
         {
           step: 'Pasul 1',
@@ -285,6 +288,7 @@ export const translations = {
     // Header
     home: 'Home',
     shopNav: 'Menu',
+    configuratorNav: 'Cake builder',
     weddingNav: 'Events Offer',
     cakes: 'Cakes',
     pastries: 'Pastries',
@@ -494,6 +498,8 @@ export const translations = {
       decorNote: 'The photos at the "Flavours" section are the standard decorations for each cake; we make custom decorations on request.',
       orderTitle: 'How do I order a cake?',
       orderCta: 'Contact us',
+      configuratorText: 'Or design your cake in 3D, see the price instantly and order online.',
+      configuratorCta: 'Open the cake builder',
       orderSteps: [
         {
           step: 'Step 1',

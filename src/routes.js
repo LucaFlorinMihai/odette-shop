@@ -10,6 +10,7 @@ export default [
     route('produse/:slug', 'routes/product.jsx'),
     route('contact', 'routes/contact.jsx'),
     route('craciun', 'routes/christmas.jsx'),
+    route('configurator-tort', 'routes/configurator.jsx'),
     route('terms-and-conditions', 'routes/terms.jsx'),
     route('privacy-policy', 'routes/privacy.jsx'),
     route('cookie-policy', 'routes/cookies.jsx'),

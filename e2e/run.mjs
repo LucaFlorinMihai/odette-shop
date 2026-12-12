@@ -447,7 +447,8 @@ try {
       }, width));
     }
     check('"Crăciun" button replaces the header socials on the right (1024, 1280, 1920px), clear of the menu',
-      onRight.every((m) => m.items === 'Acasă | Meniu | Ofertă evenimente | Contact' && m.socials === 0 && m.logoClear >= (m.w < 1280 ? 12 : 24) && m.buttonClear >= 24),
+      // "Configurator" (/configurator-tort) only from 1280px: below that five links reach the logo
+      onRight.every((m) => m.items === (m.w < 1280 ? 'Acasă | Meniu | Ofertă evenimente | Contact' : 'Acasă | Meniu | Configurator | Ofertă evenimente | Contact') && m.socials === 0 && m.logoClear >= (m.w < 1280 ? 12 : 24) && m.buttonClear >= 24),
       JSON.stringify(onRight));
   }
 

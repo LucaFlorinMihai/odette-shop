@@ -355,3 +355,13 @@ s3_region = "env(S3_REGION)"
 s3_access_key = "env(S3_ACCESS_KEY)"
 # Configures AWS_SECRET_ACCESS_KEY for S3 bucket
 s3_secret_key = "env(S3_SECRET_KEY)"
+
+# NETOPIA calls the payment notification without a Supabase token; the function checks
+# NETOPIA's signature instead (supabase/functions/netopia-ipn/index.ts).
+[functions.netopia-ipn]
+verify_jwt = false
+
+# Stripe calls its webhook without a Supabase token; the function checks Stripe's
+# signature instead (supabase/functions/stripe-webhook/index.ts).
+[functions.stripe-webhook]
+verify_jwt = false

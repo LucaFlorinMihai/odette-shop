@@ -56,6 +56,19 @@ const CakeOrderSteps = ({ language }) => {
             {shopT.decorNote}
           </p>
         )}
+
+        {/* The 3D cake builder (/configurator-tort): an alternative to the steps above */}
+        {shopT.configuratorCta && (
+          <div className="mt-6 sm:mt-8 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-5 text-center">
+            <p className="text-[#1e3a8a] text-sm sm:text-base">{shopT.configuratorText}</p>
+            <Link
+              to="/configurator-tort"
+              className="shrink-0 bg-[#1e3a8a] text-white px-6 py-2.5 rounded-full font-semibold text-sm hover:bg-[#1e40af] transition transform hover:scale-105 shadow-md"
+            >
+              {shopT.configuratorCta}
+            </Link>
+          </div>
+        )}
       </div>
     </section>
   );
