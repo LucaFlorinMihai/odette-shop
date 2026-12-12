@@ -6,40 +6,7 @@ import { useRef } from 'react'
 import { Layers, Mail, MessageCircle, Phone, Send, X } from 'lucide-react'
 import { siteConfig } from '../../data/siteConfig'
 import { useModal } from '../hooks/useModal'
-import { useText } from '../i18n'
-
-const TEXT = {
-  ro: {
-    message: (tiers: number) => `Bună ziua! Aș dori un tort cu ${tiers} niveluri, configurat pe site:`,
-    subject: (tiers: number) => `Tort cu ${tiers} niveluri`,
-    call: 'Sună-ne',
-    whatsappDetail: 'cu tortul tău deja descris',
-    email: 'E-mail',
-    title: 'Torturile etajate se fac pe comandă specială',
-    close: 'Închide',
-    p1a: (tiers: number) => `Un tort cu ${tiers} niveluri are nevoie de o structură de susținere și, de obicei, unele niveluri sunt `,
-    p1b: 'machete decorative',
-    p1c: ' (îmbrăcate în cremă, ca restul tortului). Așa tortul arată impunător, fără să plătești la kg tot volumul.',
-    p2: 'Câte niveluri sunt reale, câte porții ies și prețul final le stabilim împreună, de aceea torturile etajate nu se plătesc online. Poți continua configurarea în 3D și ne trimiți apoi tortul ales:',
-    keepGoing: 'Continuă configurarea',
-    quote: 'Cere ofertă pe site',
-  },
-  en: {
-    message: (tiers: number) => `Hello! I would like a ${tiers}-tier cake, configured on your website:`,
-    subject: (tiers: number) => `${tiers}-tier cake`,
-    call: 'Call us',
-    whatsappDetail: 'with your cake already described',
-    email: 'Email',
-    title: 'Tiered cakes are made to special order',
-    close: 'Close',
-    p1a: (tiers: number) => `A ${tiers}-tier cake needs a support structure and some tiers are usually `,
-    p1b: 'decorative dummies',
-    p1c: ' (covered in cream like the rest of the cake). The cake looks impressive without you paying by the kg for all of it.',
-    p2: 'How many tiers are real, how many servings it gives and the final price are agreed together, so tiered cakes can’t be paid online. You can keep configuring in 3D and then send us your cake:',
-    keepGoing: 'Keep configuring',
-    quote: 'Request a quote here',
-  },
-}
+import { useConfiguratorText } from '../i18n'
 
 interface TieredCakeNoticeProps {
   open: boolean
@@ -55,7 +22,7 @@ const { phone, whatsapp, email } = siteConfig.contact
 
 export default function TieredCakeNotice({ open, tiers, summary, onClose, onRequestQuote }: TieredCakeNoticeProps) {
   const closeRef = useRef<HTMLButtonElement>(null)
-  const t = useText(TEXT)
+  const t = useConfiguratorText('tiered')
   useModal(open, onClose, closeRef)
   if (!open) return null
 

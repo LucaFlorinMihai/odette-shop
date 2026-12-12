@@ -30,62 +30,7 @@ import {
 } from '../types/cake'
 import { usePrices } from '../prices'
 import { flavorColors } from '../flavorColors'
-import { useLang, useText } from '../i18n'
-
-const TEXT = {
-  ro: {
-    steps: ['Formă', 'Niveluri', 'Aromă', 'Decor', 'Extra'],
-    stepsNav: 'Pașii configuratorului',
-    step: 'Pasul',
-    included: 'inclus',
-    from: 'de la',
-    shapeSize: 'Formă și Dimensiune',
-    shape: 'Formă',
-    size: 'Dimensiune',
-    tiersTitle: 'Număr de Niveluri',
-    tiersGroup: 'Număr de niveluri',
-    unavailable: 'indisponibil pentru această formă',
-    flavorTitle: 'Aroma: tortul tău preferat',
-    flavor: 'Aromă',
-    decorTitle: 'Stil Îmbrăcare și Culoare Exterior',
-    style: 'Tip decor exterior',
-    color: 'Culoare cremă exterior',
-    extraTitle: 'Decorațiuni și Toppinguri Extra',
-    extraGroup: 'Decorațiuni extra',
-    selected: 'Selectat',
-    summary: 'Vezi rezumatul tortului',
-    summaryShort: 'Vezi rezumatul',
-    estimate: 'Preț estimat',
-    earliest: 'Disponibil cel mai devreme:',
-    reset: 'Resetează configurația',
-  },
-  en: {
-    steps: ['Shape', 'Tiers', 'Flavour', 'Finish', 'Extras'],
-    stepsNav: 'Configurator steps',
-    step: 'Step',
-    included: 'included',
-    from: 'from',
-    shapeSize: 'Shape and Size',
-    shape: 'Shape',
-    size: 'Size',
-    tiersTitle: 'Number of Tiers',
-    tiersGroup: 'Number of tiers',
-    unavailable: 'not available for this shape',
-    flavorTitle: 'Flavour: your favourite cake',
-    flavor: 'Flavour',
-    decorTitle: 'Finish and Outside Colour',
-    style: 'Outside finish',
-    color: 'Outside cream colour',
-    extraTitle: 'Extra Decorations and Toppings',
-    extraGroup: 'Extra decorations',
-    selected: 'Selected',
-    summary: 'See your cake summary',
-    summaryShort: 'See the summary',
-    estimate: 'Estimated price',
-    earliest: 'Earliest available:',
-    reset: 'Reset the configuration',
-  },
-}
+import { useConfiguratorText, useLang } from '../i18n'
 
 interface ConfiguratorPanelProps {
   config: CakeConfig
@@ -105,7 +50,7 @@ const stepId = (step: number) => `pas-${step}`
 
 /** Bară lipicioasă de navigare rapidă între pași; evidențiază pasul vizibil la derulare. */
 function StepNav() {
-  const t = useText(TEXT)
+  const t = useConfiguratorText('panel')
   const [active, setActive] = useState(1)
 
   useEffect(() => {
@@ -172,7 +117,7 @@ function StepNav() {
 }
 
 function StepCard({ step, title, children }: { step: number; title: string; children: ReactNode }) {
-  const t = useText(TEXT)
+  const t = useConfiguratorText('panel')
   return (
     <section
       id={stepId(step)}
@@ -263,7 +208,7 @@ interface PriceTagProps {
 }
 
 function PriceTag({ value = 0, text, active, activeLabel }: PriceTagProps) {
-  const t = useText(TEXT)
+  const t = useConfiguratorText('panel')
   const label = active && activeLabel ? activeLabel : (text ?? (value === 0 ? t.included : formatAddOn(value)))
   return <span className={`text-xs font-semibold ${active ? 'text-[#1D3587]' : 'text-slate2'}`}>{label}</span>
 }
@@ -409,7 +354,7 @@ export default function ConfiguratorPanel({ config, onChange, onOpenSummary, onR
   const colorDisabled = config.frostingStyle === 'naked'
   const prices = usePrices()
   const lang = useLang()
-  const t = useText(TEXT)
+  const t = useConfiguratorText('panel')
   const price = calculatePrice(config, prices, lang)
   // Pagina e pre-randată la build: data se calculează abia în browser,
   // altfel HTML-ul ar conține data build-ului.

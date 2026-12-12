@@ -7,31 +7,16 @@ import ConfiguratorPanel from './components/ConfiguratorPanel'
 import SummaryModal, { buildRows } from './components/SummaryModal'
 import TieredCakeNotice from './components/TieredCakeNotice'
 import CheckoutModal from './components/CheckoutModal'
-import { readPaymentReturn, type PaymentReturn } from './lib/api'
+import { readPaymentReturn, type PaymentReturn } from '../services/cakeOrderService'
 import { PricesProvider, usePrices } from './prices'
-import { LangProvider, toLang, useLang, useText } from './i18n'
+import { LangProvider, toLang, useConfiguratorText, useLang } from './i18n'
 import { calculatePrice, defaultConfig, formatLei, normalizeConfig, type CakeConfig, type PriceTable } from './types/cake'
-
-const TEXT = {
-  ro: {
-    loading: 'Se încarcă previzualizarea 3D…',
-    title: 'Configurator tort personalizat',
-    subtitle: 'Personalizează fiecare detaliu și explorează interiorul tortului tău în 3D',
-    estimate: 'Preț estimat',
-  },
-  en: {
-    loading: 'Loading the 3D preview…',
-    title: 'Custom cake configurator',
-    subtitle: 'Personalise every detail and explore the inside of your cake in 3D',
-    estimate: 'Estimated price',
-  },
-}
 
 // Three.js e mare (~1 MB): scena 3D se încarcă separat, doar în browser.
 const CakeCanvas = lazy(() => import('./components/CakeCanvas'))
 
 function CanvasFallback() {
-  const t = useText(TEXT)
+  const t = useConfiguratorText('page')
   return (
     <div className="flex h-full w-full items-center justify-center" role="status">
       <span className="h-10 w-10 animate-spin rounded-full border-4 border-royal/20 border-t-royal" aria-hidden="true" />
@@ -57,7 +42,7 @@ export default function CakeConfigurator({ initialPrices, language }: { initialP
 function ConfiguratorPage() {
   const prices = usePrices()
   const lang = useLang()
-  const t = useText(TEXT)
+  const t = useConfiguratorText('page')
   const [config, setConfig] = useState<CakeConfig>(() => defaultConfig(prices))
   const [summaryOpen, setSummaryOpen] = useState(false)
   /** Rezumatul se deschide direct cu formularul „Cere ofertă” */

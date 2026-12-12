@@ -7,7 +7,7 @@ import { CheckCircle2, Loader2, Send } from 'lucide-react'
 import { contactService } from '../../services/utilityServices'
 import { earliestOrderDate } from '../lib/order'
 import { formatLei, formatLineValue, type Lang, type PriceBreakdown } from '../types/cake'
-import { useLang, useText } from '../i18n'
+import { useConfiguratorText, useLang } from '../i18n'
 
 interface QuoteRequestFormProps {
   /** Rândurile rezumatului (formă, dimensiune, aromă…), în română: le citește cofetăria */
@@ -37,51 +37,10 @@ export function quoteMessage(
   ].join('\n')
 }
 
-const TEXT = {
-  ro: {
-    reasons: {
-      invalid: 'Verifică numele, telefonul și data.',
-      too_many: 'Ai trimis multe mesaje în ultima oră. Te rugăm să ne suni la 0756 157 067.',
-    } as Record<string, string>,
-    noName: 'Introdu numele tău.',
-    badPhone: 'Introdu un număr de telefon valid (ex.: 0756 123 456).',
-    failed: 'Mesajul nu a putut fi trimis. Încearcă din nou sau sună-ne la 0756 157 067.',
-    thanks: 'Mulțumim! Am primit cererea ta.',
-    callback: 'Te sunăm în curând cu oferta pentru tortul tău.',
-    title: 'Cere ofertă',
-    intro: 'Trimitem tortul de mai sus cofetăriei; te sunăm noi cu prețul final.',
-    name: 'Nume *',
-    phone: 'Telefon *',
-    date: 'Data dorită',
-    note: 'Mesaj (opțional)',
-    notePlaceholder: 'Ex.: mesaj pe tort, alergii, idei de decor',
-    send: 'Trimite cererea',
-  },
-  en: {
-    reasons: {
-      invalid: 'Check your name, phone number and date.',
-      too_many: 'You have sent many messages in the last hour. Please call us on +40 756 157 067.',
-    } as Record<string, string>,
-    noName: 'Enter your name.',
-    badPhone: 'Enter a valid phone number (e.g. 0756 123 456).',
-    failed: 'The message could not be sent. Try again or call us on +40 756 157 067.',
-    thanks: 'Thank you! We have received your request.',
-    callback: 'We will call you soon with a quote for your cake.',
-    title: 'Request a quote',
-    intro: 'We send the cake above to the bakery and call you back with the final price.',
-    name: 'Name *',
-    phone: 'Phone *',
-    date: 'Preferred date',
-    note: 'Message (optional)',
-    notePlaceholder: 'E.g. message on the cake, allergies, decoration ideas',
-    send: 'Send the request',
-  },
-}
-
 export default function QuoteRequestForm({ rows, price }: QuoteRequestFormProps) {
   const uid = useId()
   const lang = useLang()
-  const t = useText(TEXT)
+  const t = useConfiguratorText('quote')
   // Când a apărut formularul: funcția ignoră mesajele trimise în câteva secunde (roboți)
   const shownAt = useRef(Date.now())
   const nameRef = useRef<HTMLInputElement>(null)

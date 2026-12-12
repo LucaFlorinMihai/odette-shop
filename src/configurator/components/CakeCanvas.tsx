@@ -7,7 +7,7 @@ import { Move3d, Pause, Play, RotateCw, Scissors } from 'lucide-react'
 import CakeModel from './CakeModel'
 import { flavorColors } from '../flavorColors'
 import { usePrices } from '../prices'
-import { useLang, useText } from '../i18n'
+import { useConfiguratorText, useLang } from '../i18n'
 import {
   STAND_TOP,
   flavorText,
@@ -18,37 +18,6 @@ import {
 } from '../types/cake'
 
 type ViewMode = 'overview' | 'top'
-
-const TEXT = {
-  ro: {
-    hint: 'Trage pentru a roti · Derulează pentru zoom',
-    flavors: 'Aromă rapidă',
-    view3d: 'Vedere 3D',
-    viewTop: 'Vedere de sus',
-    resetView: 'Resetare vedere',
-    rotate: 'Rotire',
-    rotateStop: 'Oprește rotirea tortului',
-    rotateStart: 'Pornește rotirea tortului',
-    cutaway: 'Secțiune interior',
-    cutawayOn: 'Secțiune activă — apasă pentru tort întreg',
-    cutawayOff: 'Tort întreg — apasă pentru secțiune',
-    replay: 'Redă din nou animația feliei',
-  },
-  en: {
-    hint: 'Drag to rotate · Scroll to zoom',
-    flavors: 'Quick flavour',
-    view3d: '3D view',
-    viewTop: 'Top view',
-    resetView: 'Reset view',
-    rotate: 'Rotate',
-    rotateStop: 'Stop rotating the cake',
-    rotateStart: 'Start rotating the cake',
-    cutaway: 'Inside view',
-    cutawayOn: 'Cut slice shown — click for the whole cake',
-    cutawayOff: 'Whole cake — click to cut a slice',
-    replay: 'Replay the slice animation',
-  },
-}
 
 interface CameraGoal {
   position: THREE.Vector3
@@ -265,7 +234,7 @@ export default function CakeCanvas({ config, onChange }: CakeCanvasProps) {
 
   const prices = usePrices()
   const lang = useLang()
-  const t = useText(TEXT)
+  const t = useConfiguratorText('canvas')
 
   const selectView = useCallback((next: ViewMode) => {
     setMode(next)

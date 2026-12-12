@@ -1,4 +1,6 @@
 // ---------------------------------------------------------------------------
+// Cake Order Service (src/services/cakeOrderService.ts)
+//
 // Comenzile din configurator: vorbim cu funcția Supabase create-payment
 // (supabase/functions/create-payment/index.ts), prin clientul Supabase al site-ului.
 //
@@ -9,8 +11,8 @@
 // stripe-webhook).
 // ---------------------------------------------------------------------------
 
-import { supabase } from '../../config/supabaseClient'
-import type { OrderErrors, OrderRequest } from './order'
+import { supabase } from '../config/supabaseClient'
+import type { OrderErrors, OrderRequest } from '../configurator/lib/order'
 
 const FUNCTION = 'create-payment'
 

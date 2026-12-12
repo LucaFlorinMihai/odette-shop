@@ -26,63 +26,7 @@ import {
 } from '../types/cake'
 import { usePrices } from '../prices'
 import QuoteRequestForm from './QuoteRequestForm'
-import { useLang, useText } from '../i18n'
-
-const ROWS = {
-  ro: {
-    shape: 'Formă',
-    size: 'Dimensiune',
-    tiers: 'Niveluri',
-    flavor: 'Aromă',
-    allergens: 'Alergeni',
-    style: 'Stil îmbrăcare',
-    color: 'Culoare cremă',
-    noColor: 'Nu se aplică (Naked)',
-    extras: 'Decorațiuni extra',
-    noExtras: 'Fără decorațiuni extra',
-  },
-  en: {
-    shape: 'Shape',
-    size: 'Size',
-    tiers: 'Tiers',
-    flavor: 'Flavour',
-    allergens: 'Allergens',
-    style: 'Finish',
-    color: 'Cream colour',
-    noColor: 'Not applicable (Naked)',
-    extras: 'Extra decorations',
-    noExtras: 'No extra decorations',
-  },
-}
-
-const TEXT = {
-  ro: {
-    title: 'Rezumatul tortului tău',
-    close: 'Închide',
-    earliest: 'Disponibil cel mai devreme:',
-    receipt: 'Bonul tău',
-    estimate: 'Preț estimat',
-    tiered:
-      'Torturile etajate au de obicei niveluri-machetă și se stabilesc împreună cu cofetăria, deci nu se plătesc online. Trimite-ne tortul cu „Cere ofertă” și te sunăm noi.',
-    print: 'Printează',
-    edit: 'Modifică tortul',
-    quote: 'Cere ofertă',
-    pay: 'Comandă și plătește online',
-  },
-  en: {
-    title: 'Your cake summary',
-    close: 'Close',
-    earliest: 'Earliest available:',
-    receipt: 'Your receipt',
-    estimate: 'Estimated price',
-    tiered:
-      'Tiered cakes usually have dummy tiers and are arranged with the bakery, so they can’t be paid online. Send us your cake with “Request a quote” and we’ll call you.',
-    print: 'Print',
-    edit: 'Edit the cake',
-    quote: 'Request a quote',
-    pay: 'Order and pay online',
-  },
-}
+import { configuratorText, useConfiguratorText, useLang } from '../i18n'
 
 interface SummaryModalProps {
   open: boolean
@@ -95,7 +39,7 @@ interface SummaryModalProps {
 
 /** Rândurile rezumatului, în limba cerută (cererea de ofertă către cofetărie le trimite în română). */
 export function buildRows(config: CakeConfig, prices: PriceTable, lang: Lang = 'ro'): { label: string; value: string }[] {
-  const t = ROWS[lang]
+  const t = configuratorText(lang).rows
   const shape = SHAPE_OPTIONS.find((o) => o.id === config.shape)
   const size = getSizeOption(config.size)
   const specs = getCakeSpecs(config)
@@ -133,7 +77,7 @@ export default function SummaryModal({ open, config, onClose, onCheckout, startW
 
   const prices = usePrices()
   const lang = useLang()
-  const t = useText(TEXT)
+  const t = useConfiguratorText('summary')
   const [quoteOpen, setQuoteOpen] = useState(false)
 
   useModal(open, onClose, closeRef)

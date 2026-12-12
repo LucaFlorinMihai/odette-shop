@@ -10,7 +10,7 @@ import {
   simulateTestPayment,
   type PaymentMode,
   type PaymentReturn,
-} from '../lib/api'
+} from '../../services/cakeOrderService'
 import {
   fulfillmentOptions,
   INSCRIPTION_MAX,
@@ -24,127 +24,7 @@ import {
 } from '../lib/order'
 import { formatLei, formatRoDate, type CakeConfig } from '../types/cake'
 import { usePrices } from '../prices'
-import { useLang, useText } from '../i18n'
-
-const PHONE = '0756 157 067'
-const TEXT = {
-  ro: {
-    paymentsOff: `Plata online nu este încă activă. Te rugăm să ne suni la ${PHONE} sau să ceri o ofertă din rezumatul tortului.`,
-    tooMany: `Ai trimis multe comenzi în ultima oră. Te rugăm să ne suni la ${PHONE}.`,
-    network: `Nu am putut trimite comanda. Verifică conexiunea și încearcă din nou sau sună-ne la ${PHONE}.`,
-    testFailed: 'Plata de test nu a mers. Încearcă din nou.',
-    titles: {
-      form: 'Finalizează comanda',
-      payment: 'Plată online',
-      checking: 'Verificăm plata',
-      pending: 'Plată în curs de confirmare',
-      success: 'Comandă confirmată',
-      failed: 'Plata nu a reușit',
-    },
-    close: 'Închide',
-    name: 'Nume și prenume',
-    phone: 'Telefon',
-    email: 'E-mail',
-    fulfillment: 'Ridicare sau livrare',
-    address: 'Adresa de livrare',
-    deliveryDate: 'Data livrării',
-    pickupDate: 'Data ridicării',
-    earliest: 'Cel mai devreme:',
-    inscription: 'Mesaj pe tort (opțional)',
-    characters: 'caractere',
-    inscriptionPlaceholder: 'ex.: La mulți ani, Maria!',
-    notes: 'Observații (opțional)',
-    notesPlaceholder: 'Alergii, ora dorită, alte detalii',
-    accept: 'Am citit și accept',
-    terms: 'termenii și condițiile',
-    and: 'și',
-    privacy: 'politica de confidențialitate',
-    cake: 'Tort',
-    pickup: 'Ridicare',
-    delivery: 'Livrare',
-    free: 'gratuit',
-    total: 'Total de plată',
-    sending: 'Se trimite comanda…',
-    toPayment: 'Continuă spre plată',
-    secure: 'Plata se face securizat, pe pagina procesatorului de plăți. Datele cardului nu ajung la noi.',
-    testMode: 'Mod de test: nu se face nicio plată reală. Comanda e salvată în baza de date, marcată ca test.',
-    order: 'Comanda',
-    netopiaNote: 'Cu plata online pornită, aici se deschide pagina de plată cu cardul.',
-    simulatePaid: 'Simulează plată reușită',
-    simulateFailed: 'Simulează plată eșuată',
-    checking: 'Verificăm plata…',
-    notConfirmed: 'Plata nu a fost confirmată încă.',
-    mayDelay: 'Confirmarea poate întârzia câteva minute. Vei primi un e-mail imediat ce o primim.',
-    orderNumber: 'Numărul comenzii:',
-    checkAgain: 'Verifică din nou',
-    paid: 'Mulțumim! Comanda a fost plătită.',
-    orderNo: 'Număr comandă:',
-    emailSent: 'Ți-am trimis confirmarea pe e-mail.',
-    readyOn: 'Tortul va fi gata pe',
-    confirmationTo: 'Confirmarea va fi trimisă la',
-    notFinished: 'Plata nu a fost finalizată.',
-    tryOrCall: `Poți încerca din nou sau ne poți contacta la ${PHONE}.`,
-    tryAgain: 'Încearcă din nou',
-  },
-  en: {
-    paymentsOff: `Online payment is not active yet. Please call us on +40 756 157 067 or request a quote from the cake summary.`,
-    tooMany: 'You have placed many orders in the last hour. Please call us on +40 756 157 067.',
-    network: 'We could not send the order. Check your connection and try again, or call us on +40 756 157 067.',
-    testFailed: 'The test payment did not work. Please try again.',
-    titles: {
-      form: 'Complete your order',
-      payment: 'Online payment',
-      checking: 'Checking the payment',
-      pending: 'Payment being confirmed',
-      success: 'Order confirmed',
-      failed: 'Payment failed',
-    },
-    close: 'Close',
-    name: 'Full name',
-    phone: 'Phone',
-    email: 'Email',
-    fulfillment: 'Pick-up or delivery',
-    address: 'Delivery address',
-    deliveryDate: 'Delivery date',
-    pickupDate: 'Pick-up date',
-    earliest: 'Earliest:',
-    inscription: 'Message on the cake (optional)',
-    characters: 'characters',
-    inscriptionPlaceholder: 'e.g. Happy birthday, Maria!',
-    notes: 'Notes (optional)',
-    notesPlaceholder: 'Allergies, preferred time, other details',
-    accept: 'I have read and accept the',
-    terms: 'terms and conditions',
-    and: 'and the',
-    privacy: 'privacy policy',
-    cake: 'Cake',
-    pickup: 'Pick-up',
-    delivery: 'Delivery',
-    free: 'free',
-    total: 'Total to pay',
-    sending: 'Sending the order…',
-    toPayment: 'Continue to payment',
-    secure: 'Payment is processed securely on the payment provider’s page. Your card details never reach us.',
-    testMode: 'Test mode: no real payment is made. The order is saved in the database, marked as a test.',
-    order: 'Order',
-    netopiaNote: 'With online payment switched on, the card payment page opens here.',
-    simulatePaid: 'Simulate a successful payment',
-    simulateFailed: 'Simulate a failed payment',
-    checking: 'Checking the payment…',
-    notConfirmed: 'The payment has not been confirmed yet.',
-    mayDelay: 'Confirmation can take a few minutes. You will get an email as soon as we receive it.',
-    orderNumber: 'Order number:',
-    checkAgain: 'Check again',
-    paid: 'Thank you! Your order has been paid.',
-    orderNo: 'Order number:',
-    emailSent: 'We have emailed you the confirmation.',
-    readyOn: 'Your cake will be ready on',
-    confirmationTo: 'The confirmation will be sent to',
-    notFinished: 'The payment was not completed.',
-    tryOrCall: 'You can try again or contact us on +40 756 157 067.',
-    tryAgain: 'Try again',
-  },
-}
+import { useConfiguratorText, useLang } from '../i18n'
 
 interface CheckoutModalProps {
   open: boolean
@@ -234,7 +114,7 @@ export default function CheckoutModal({ open, config, onClose, paymentReturn = n
   const closeRef = useRef<HTMLButtonElement>(null)
   const uid = useId()
   const lang = useLang()
-  const t = useText(TEXT)
+  const t = useConfiguratorText('checkout')
   const date = (iso: string) => formatRoDate(parseIsoDate(iso), lang)
   const fid = (name: string) => `${uid}-${name}`
 
