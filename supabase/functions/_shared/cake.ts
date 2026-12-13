@@ -20,7 +20,16 @@ export type TierCount = 1 | 2 | 3
 export type FlavorId = string
 export type FrostingStyle = 'naked' | 'smooth' | 'textured'
 export type FrostingColorId = 'butter' | 'pink' | 'blue' | 'sage' | 'chocolate' | 'lavender'
-export type ToppingId = 'drip' | 'sprinkles' | 'cherries' | 'chocolateShards'
+export type ToppingId =
+  | 'drip'
+  | 'sprinkles'
+  | 'cherries'
+  | 'chocolateShards'
+  | 'freshFruit'
+  | 'macarons'
+  | 'ladyfingers'
+  | 'caramelDrip'
+  | 'figurine'
 
 export interface CakeConfig {
   shape: CakeShape
@@ -215,7 +224,50 @@ export const TOPPING_OPTIONS: Option<ToppingId>[] = [
     labelEn: 'Chocolate shards',
     descriptionEn: 'Artisan chocolate pieces set upright',
   },
+  // Decorurile de mai jos sunt cele din galeria „Modele decor” și din oferta de evenimente
+  // a cofetăriei (odette-confiserie.ro/torturi). Figurina are prețul din ofertă (200 lei).
+  {
+    id: 'freshFruit',
+    label: 'Fructe proaspete',
+    description: 'Căpșuni, zmeură și afine proaspete, așezate în semilună pe tort',
+    labelEn: 'Fresh fruit',
+    descriptionEn: 'Fresh strawberries, raspberries and blueberries arranged in a crescent',
+  },
+  {
+    id: 'macarons',
+    label: 'Macarons',
+    description: '6 macarons colorate, făcute de noi, pe marginea tortului',
+    descriptionEn: 'Six of our own coloured macarons around the edge',
+  },
+  {
+    id: 'ladyfingers',
+    label: 'Pișcoturi cu fundă',
+    description: 'Pișcoturi de jur împrejur, legate cu o panglică de satin',
+    labelEn: 'Ladyfingers with a bow',
+    descriptionEn: 'Ladyfingers all around the cake, tied with a satin ribbon',
+  },
+  {
+    id: 'caramelDrip',
+    label: 'Caramel Drip',
+    description: 'Caramel sărat prelins pe margini, în locul glazurii de ciocolată',
+    descriptionEn: 'Salted caramel dripping down the sides, instead of the chocolate glaze',
+  },
+  {
+    id: 'figurine',
+    label: 'Figurină personalizată',
+    description: 'Model printat 3D și pictat manual după poza ta (ex.: animalul tău); detaliile le stabilim la telefon',
+    labelEn: 'Personalised figurine',
+    descriptionEn: 'A 3D-printed, hand-painted model from your photo (e.g. your pet); we agree the details by phone',
+  },
 ]
+
+/** Glazurile prelinse: un tort are cel mult una, cea aleasă ultima. */
+export const DRIP_TOPPINGS: readonly ToppingId[] = ['drip', 'caramelDrip']
+
+/** Glazura prelinsă a tortului (ciocolată sau caramel), dacă are una. */
+export function dripTopping(toppings: readonly ToppingId[]): ToppingId | null {
+  return toppings.find((t) => DRIP_TOPPINGS.includes(t)) ?? null
+}
 
 // ---------------------------------------------------------------------------
 // Stare inițială și reguli
@@ -299,12 +351,21 @@ export function multiTierAllowed(shape: CakeShape): boolean {
   return shape === 'round'
 }
 
-/** Aplică regulile de validare (ex.: niveluri multiple doar pentru rotund). */
+/**
+ * Aplică regulile de validare: niveluri multiple doar pentru rotund; o singură glazură
+ * prelinsă (dacă sunt două, rămâne cea aleasă ultima, adică ultima din listă).
+ */
 export function normalizeConfig(config: CakeConfig): CakeConfig {
-  if (!multiTierAllowed(config.shape) && config.tiers !== 1) {
-    return { ...config, tiers: 1 }
+  let next = config
+  if (!multiTierAllowed(next.shape) && next.tiers !== 1) {
+    next = { ...next, tiers: 1 }
   }
-  return config
+  const drips = next.toppings.filter((t) => DRIP_TOPPINGS.includes(t))
+  if (drips.length > 1) {
+    const keep = drips[drips.length - 1]
+    next = { ...next, toppings: next.toppings.filter((t) => !DRIP_TOPPINGS.includes(t) || t === keep) }
+  }
+  return next
 }
 
 // ---------------------------------------------------------------------------
@@ -688,7 +749,7 @@ export interface CakeMetrics {
 
 export function getCakeMetrics(config: CakeConfig): CakeMetrics {
   const baseRadius = getSizeOption(config.size).radius
-  const hasDrip = config.toppings.includes('drip')
+  const hasDrip = dripTopping(config.toppings) !== null
   const tiers: TierDims[] = []
   let y = 0
   for (let i = 0; i < config.tiers; i++) {

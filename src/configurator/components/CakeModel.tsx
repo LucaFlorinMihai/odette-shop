@@ -15,6 +15,7 @@ import {
   RECTANGLE_HALF_DEPTH,
   RECTANGLE_HALF_WIDTH,
   STAND_TOP,
+  dripTopping,
   getCakeMetrics,
   type CakeConfig,
   type CakeShape,
@@ -687,9 +688,12 @@ const SPRINKLE_PALETTE = ['#E94B6A', '#F6C945', '#4FB3E8', '#7AC74F', '#FFFFFF',
   (c) => new THREE.Color(c),
 )
 
-const makeDripMaterial = () =>
+/** Culoarea glazurii prelinse: ciocolată neagră sau caramel sărat */
+const DRIP_COLORS = { drip: '#2A140B', caramelDrip: '#B86B25' } as const
+
+const makeDripMaterial = (color: string) =>
   new THREE.MeshPhysicalMaterial({
-    color: '#2A140B',
+    color,
     roughness: 0.14,
     clearcoat: 0.85,
     clearcoatRoughness: 0.1,
@@ -802,10 +806,13 @@ interface DripProps {
   topY: number
   seed: number
   part: Part
+  color: string
+  /** false: doar stratul de deasupra (pișcoturile acoperă pereții) */
+  sides: boolean
 }
 
-function ChocolateDrip({ shape, radius, height, topY, seed, part }: DripProps) {
-  const material = useDisposable(makeDripMaterial, [])
+function ChocolateDrip({ shape, radius, height, topY, seed, part, color, sides }: DripProps) {
+  const material = useDisposable(() => makeDripMaterial(color), [color])
 
   const { bodies, bulbs } = useMemo(() => {
     const cut = CUT_WEDGES[shape]
@@ -834,13 +841,13 @@ function ChocolateDrip({ shape, radius, height, topY, seed, part }: DripProps) {
         radius={radius + 0.018}
         height={DRIP_CAP}
         y={topY}
-        color="#2A140B"
+        color={color}
         variant="ganache"
         bevel={0.016}
         part={part}
       />
-      <Instanced geometry={DRIP_BODY_GEO} material={material} matrices={bodies} />
-      <Instanced geometry={DRIP_BULB_GEO} material={material} matrices={bulbs} />
+      {sides && <Instanced geometry={DRIP_BODY_GEO} material={material} matrices={bodies} />}
+      {sides && <Instanced geometry={DRIP_BULB_GEO} material={material} matrices={bulbs} />}
     </>
   )
 }
@@ -896,7 +903,7 @@ function Sprinkles({ shape, radius, innerExclusion, inset, y, seed, part }: Spri
 }
 
 /** Poziții simetrice (x, z) în raport cu raza nivelului superior. */
-function cherryLayout(shape: CakeShape, r: number): [number, number][] {
+function cherryLayout(shape: CakeShape, r: number, centerFree: boolean): [number, number][] {
   if (shape === 'heart') {
     return [
       [-0.42 * r, -0.22 * r],
@@ -913,11 +920,24 @@ function cherryLayout(shape: CakeShape, r: number): [number, number][] {
     const a = (i / ringCount) * Math.PI * 2 + Math.PI / 2
     out.push([Math.cos(a) * ring, Math.sin(a) * ring])
   }
-  if (r >= 0.8) out.push([0, 0])
+  if (r >= 0.8 && centerFree) out.push([0, 0])
   return out
 }
 
-function Cherries({ shape, radius, y, part }: { shape: CakeShape; radius: number; y: number; part: Part }) {
+function Cherries({
+  shape,
+  radius,
+  y,
+  part,
+  centerFree,
+}: {
+  shape: CakeShape
+  radius: number
+  y: number
+  part: Part
+  /** false când figurina stă în centru */
+  centerFree: boolean
+}) {
   const cherryMaterial = useDisposable(
     () =>
       new THREE.MeshPhysicalMaterial({
@@ -933,10 +953,10 @@ function Cherries({ shape, radius, y, part }: { shape: CakeShape; radius: number
   const cherryR = Math.min(0.1, Math.max(0.06, (0.1 * radius) / 0.9))
   const positions = useMemo(() => {
     const cut = CUT_WEDGES[shape]
-    return cherryLayout(shape, radius)
+    return cherryLayout(shape, radius, centerFree)
       .map(([x, z], i) => ({ x, z, i }))
       .filter((c) => inPart(part, c.x, c.z, cut))
-  }, [shape, radius, part])
+  }, [shape, radius, part, centerFree])
 
   const stemGeo = useDisposable(() => {
     const curve = new THREE.CatmullRomCurve3([
@@ -970,12 +990,15 @@ function ChocolateShards({
   y,
   seed,
   part,
+  centerFree,
 }: {
   shape: CakeShape
   radius: number
   y: number
   seed: number
   part: Part
+  /** false când figurina stă în centru: bucățile se mută mai spre margine */
+  centerFree: boolean
 }) {
   const darkMaterial = useDisposable(
     () =>
@@ -1008,7 +1031,7 @@ function ChocolateShards({
     const ringCount = radius >= 0.8 ? 5 : 4
     for (let i = 0; i < ringCount; i++) {
       const a = (i / ringCount) * Math.PI * 2
-      const rho = radius * 0.2
+      const rho = radius * (centerFree ? 0.2 : 0.42)
       items.push({
         x: Math.cos(a) * rho,
         z: Math.sin(a) * rho,
@@ -1020,9 +1043,9 @@ function ChocolateShards({
         milk: i % 2 === 1,
       })
     }
-    items.push({ x: 0, z: 0, angle: 0.4, w: 0.2 * scale, h: 0.62 * scale, tilt: 0.08, spin: 0.2, milk: false })
+    if (centerFree) items.push({ x: 0, z: 0, angle: 0.4, w: 0.2 * scale, h: 0.62 * scale, tilt: 0.08, spin: 0.2, milk: false })
     return items.filter((it) => inPart(part, it.x, it.z, cut))
-  }, [shape, radius, seed, part])
+  }, [shape, radius, seed, part, centerFree])
 
   return (
     <>
@@ -1040,6 +1063,295 @@ function ChocolateShards({
 }
 
 // ---------------------------------------------------------------------------
+// Decorurile din galeria Odette: fructe proaspete, macarons, pișcoturi cu fundă,
+// figurină personalizată
+// ---------------------------------------------------------------------------
+
+const degToRad = (d: number) => (d * Math.PI) / 180
+
+/** Unghiul unui punct față de fața tortului (+Z, spre cameră), în sensul acelor de ceas văzut de sus. */
+function frontAngle(x: number, z: number): number {
+  return Math.atan2(x, z)
+}
+
+/** Punctul de pe contur cel mai apropiat de direcția dată (unghi față de +Z). */
+function pointAtAngle(pts: OutlinePoint[], angle: number): OutlinePoint {
+  let best = pts[0]
+  let bestDiff = Infinity
+  for (const p of pts) {
+    const d = Math.abs(wrapPi(frontAngle(p.x, p.z) - angle))
+    if (d < bestDiff) {
+      bestDiff = d
+      best = p
+    }
+  }
+  return best
+}
+
+const STRAWBERRY_GEO = (() => {
+  // Profil de căpșună: vârful jos (y = 0), umerii sus, unde stă codița
+  const pts: [number, number][] = [
+    [0, 0],
+    [0.22, 0.08],
+    [0.48, 0.3],
+    [0.62, 0.55],
+    [0.6, 0.78],
+    [0.42, 0.95],
+    [0, 1],
+  ]
+  return new THREE.LatheGeometry(
+    pts.map(([x, y]) => new THREE.Vector2(x, y)),
+    20,
+  )
+})()
+const CALYX_GEO = new THREE.ConeGeometry(0.55, 0.12, 5, 1)
+const RASPBERRY_GEO = new THREE.IcosahedronGeometry(1, 1)
+const BLUEBERRY_GEO = new THREE.SphereGeometry(1, 18, 14)
+
+/** Fructe proaspete în semilună, pe spatele tortului (fața rămâne liberă pentru felie și scris). */
+function FreshFruit({ shape, radius, y, part }: { shape: CakeShape; radius: number; y: number; part: Part }) {
+  const strawberry = useDisposable(
+    () => new THREE.MeshPhysicalMaterial({ color: '#D3202E', roughness: 0.3, clearcoat: 0.7, clearcoatRoughness: 0.2 }),
+    [],
+  )
+  const calyx = useDisposable(() => new THREE.MeshStandardMaterial({ color: '#4E7A2A', roughness: 0.7 }), [])
+  const raspberry = useDisposable(
+    () => new THREE.MeshStandardMaterial({ color: '#C2185B', roughness: 0.55, flatShading: true }),
+    [],
+  )
+  const blueberry = useDisposable(
+    () => new THREE.MeshPhysicalMaterial({ color: '#2E3A6B', roughness: 0.45, sheen: 0.6, sheenColor: '#9DA8D6' }),
+    [],
+  )
+
+  const s = Math.min(1.1, Math.max(0.65, radius / 0.9))
+  const fruits = useMemo(() => {
+    const cut = CUT_WEDGES[shape]
+    const rand = mulberry32(777)
+    const outer = outlinePoints(shape, radius * 0.72, 180)
+    const inner = outlinePoints(shape, radius * 0.5, 180)
+    const out: { kind: 'strawberry' | 'raspberry' | 'blueberry'; x: number; z: number; spin: number; k: number }[] = []
+    // Rândul exterior: căpșuni și zmeură alternativ, pe un arc de ~150° în spate
+    const n = 7
+    for (let i = 0; i < n; i++) {
+      const a = Math.PI + (i / (n - 1) - 0.5) * degToRad(150)
+      const p = pointAtAngle(outer, a)
+      out.push({ kind: i % 2 === 0 ? 'strawberry' : 'raspberry', x: p.x, z: p.z, spin: rand() * TAU, k: 0.9 + rand() * 0.2 })
+    }
+    // Rândul interior, mai scurt: afine
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI + (i / 5 - 0.5) * degToRad(100)
+      const p = pointAtAngle(inner, a)
+      out.push({ kind: 'blueberry', x: p.x, z: p.z, spin: 0, k: 0.85 + rand() * 0.3 })
+    }
+    return out.filter((f) => inPart(part, f.x, f.z, cut))
+  }, [shape, radius, part])
+
+  return (
+    <>
+      {fruits.map((f, i) => {
+        if (f.kind === 'strawberry') {
+          const h = 0.17 * s * f.k
+          // Culcată pe o parte, cu vârful spre exterior și codița vizibilă
+          return (
+            <group key={i} position={[f.x, y + h * 0.45, f.z]} rotation={[0, frontAngle(f.x, f.z), 0]}>
+              <group rotation={[-1.25, 0, 0]}>
+                <mesh geometry={STRAWBERRY_GEO} material={strawberry} scale={[h * 0.75, h, h * 0.75]} position={[0, -h / 2, 0]} castShadow />
+                <mesh geometry={CALYX_GEO} material={calyx} scale={[h * 0.75, h, h * 0.75]} position={[0, h / 2 + 0.004, 0]} rotation={[Math.PI, f.spin, 0]} />
+              </group>
+            </group>
+          )
+        }
+        if (f.kind === 'raspberry') {
+          const r = 0.055 * s * f.k
+          return (
+            <mesh
+              key={i}
+              geometry={RASPBERRY_GEO}
+              material={raspberry}
+              position={[f.x, y + r * 1.1, f.z]}
+              rotation={[0, f.spin, 0]}
+              scale={[r, r * 1.2, r]}
+              castShadow
+            />
+          )
+        }
+        const r = 0.034 * s * f.k
+        return (
+          <mesh key={i} geometry={BLUEBERRY_GEO} material={blueberry} position={[f.x, y + r * 0.9, f.z]} scale={[r, r * 0.9, r]} castShadow />
+        )
+      })}
+    </>
+  )
+}
+
+const MACARON_SHELL_GEO = new THREE.SphereGeometry(1, 28, 16)
+const MACARON_FILL_GEO = new THREE.CylinderGeometry(1, 1, 1, 28, 1)
+const MACARON_COLORS = ['#F4A7B9', '#B8D69A', '#C9B6E4', '#F3E3C3', '#E0607E', '#7B4A2E']
+
+/** 6 macarons în picioare pe marginea tortului (cu fructe: doar pe fața tortului). */
+function Macarons({
+  shape,
+  radius,
+  y,
+  part,
+  frontOnly,
+}: {
+  shape: CakeShape
+  radius: number
+  y: number
+  part: Part
+  frontOnly: boolean
+}) {
+  // Un material pe culoare (useDisposable ține un singur obiect, deci lista se eliberează aici)
+  const shells = useMemo(() => MACARON_COLORS.map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.62 })), [])
+  useEffect(() => () => shells.forEach((m) => m.dispose()), [shells])
+  const filling = useDisposable(() => new THREE.MeshStandardMaterial({ color: '#FFF6E8', roughness: 0.5 }), [])
+
+  const s = Math.min(1.1, Math.max(0.6, radius / 0.9))
+  const items = useMemo(() => {
+    const cut = CUT_WEDGES[shape]
+    const pts = outlinePoints(shape, radius * 0.72, 180)
+    const out: { x: number; z: number; yaw: number; color: number }[] = []
+    for (let i = 0; i < 6; i++) {
+      const a = frontOnly ? (i / 5 - 0.5) * degToRad(170) : (i / 6) * TAU + degToRad(30)
+      const p = pointAtAngle(pts, a)
+      out.push({ x: p.x, z: p.z, yaw: frontAngle(p.x, p.z), color: i })
+    }
+    return out.filter((m) => inPart(part, m.x, m.z, cut))
+  }, [shape, radius, part, frontOnly])
+
+  const R = 0.085 * s
+  const lean = 0.35
+  return (
+    <>
+      {items.map((m, i) => (
+        <group key={i} position={[m.x, y + R * 0.95, m.z]} rotation={[0, m.yaw, 0]}>
+          {/* Axa macaronului spre exterior, ușor înclinat spre centru */}
+          <group rotation={[Math.PI / 2 - lean, 0, 0]}>
+            <mesh geometry={MACARON_SHELL_GEO} material={shells[m.color]} scale={[R, R * 0.38, R]} position={[0, R * 0.36, 0]} castShadow />
+            <mesh geometry={MACARON_FILL_GEO} material={filling} scale={[R * 0.9, R * 0.3, R * 0.9]} />
+            <mesh geometry={MACARON_SHELL_GEO} material={shells[m.color]} scale={[R, R * 0.38, R]} position={[0, -R * 0.36, 0]} castShadow />
+          </group>
+        </group>
+      ))}
+    </>
+  )
+}
+
+const BOW_LOOP_GEO = new THREE.TorusGeometry(1, 0.32, 10, 24)
+const RIBBON_COLOR = '#C9737F'
+/** Pișcoturile stau la distanța asta de peretele tortului și îl depășesc în înălțime cu LADYFINGER_RISE */
+const LADYFINGER_GAP = 0.04
+const LADYFINGER_RISE = 0.12
+
+/** Pișcoturi în picioare de jur împrejur, legate cu o panglică de satin și o fundă. */
+function Ladyfingers({ shape, radius, height, part }: { shape: CakeShape; radius: number; height: number; part: Part }) {
+  const biscuit = useDisposable(() => new THREE.MeshStandardMaterial({ color: '#D29550', roughness: 0.9 }), [])
+  const satin = useDisposable(
+    () => new THREE.MeshPhysicalMaterial({ color: RIBBON_COLOR, roughness: 0.32, sheen: 1, sheenColor: '#FFD6DC' }),
+    [],
+  )
+
+  const total = height + LADYFINGER_RISE
+  const half = 0.055
+  // Un pișcot: capsulă cu înălțimea totală a nivelului + LADYFINGER_RISE, turtită spre tort
+  const geometry = useDisposable(() => new THREE.CapsuleGeometry(half, total - 2 * half, 6, 12), [total])
+  const matrices = useMemo(() => {
+    const cut = CUT_WEDGES[shape]
+    const rand = mulberry32(31)
+    const count = Math.max(16, Math.round(outlineLength(shape, radius + LADYFINGER_GAP) / 0.104))
+    const out: THREE.Matrix4[] = []
+    for (const p of outlinePoints(shape, radius, count)) {
+      const k = 1 - rand() * 0.04
+      if (!inPart(part, p.x, p.z, cut)) continue
+      out.push(compose(p.x + p.nx * LADYFINGER_GAP, (total * k) / 2, p.z + p.nz * LADYFINGER_GAP, Math.atan2(p.nx, p.nz), 1, k, 0.45))
+    }
+    return out
+  }, [shape, radius, total, part])
+
+  const ribbonY = height * 0.36
+  const ribbonH = 0.12
+  const ribbonGeo = useDisposable(
+    () => createSlabGeometry(shape, radius + LADYFINGER_GAP + 0.045, ribbonH, 0.004, part, radius + LADYFINGER_GAP + 0.03),
+    [shape, radius, part],
+  )
+
+  // Funda: în dreapta feței, în afara feliei decupate
+  const bow = useMemo(() => {
+    const pts = outlinePoints(shape, radius, 180)
+    const p = pointAtAngle(pts, degToRad(48))
+    const d = LADYFINGER_GAP + 0.07
+    return { x: p.x + p.nx * d, z: p.z + p.nz * d, yaw: Math.atan2(p.nx, p.nz) }
+  }, [shape, radius])
+  const showBow = inPart(part, bow.x, bow.z, CUT_WEDGES[shape])
+
+  return (
+    <>
+      <Instanced geometry={geometry} material={biscuit} matrices={matrices} />
+      <mesh geometry={ribbonGeo} material={satin} position={[0, ribbonY, 0]} castShadow />
+      {showBow && (
+        <group position={[bow.x, ribbonY + ribbonH / 2, bow.z]} rotation={[0, bow.yaw, 0]} scale={1.7}>
+          <mesh material={satin} scale={[0.045, 0.04, 0.03]} castShadow>
+            <sphereGeometry args={[1, 16, 12]} />
+          </mesh>
+          {[-1, 1].map((side) => (
+            <group key={side}>
+              <mesh
+                geometry={BOW_LOOP_GEO}
+                material={satin}
+                position={[side * 0.085, 0.01, 0]}
+                rotation={[0, 0, side * 0.25]}
+                scale={[0.075, 0.05, 0.06]}
+                castShadow
+              />
+              <mesh material={satin} position={[side * 0.04, -0.08, 0.005]} rotation={[0, 0, side * 0.35]} castShadow>
+                <boxGeometry args={[0.045, 0.14, 0.008]} />
+              </mesh>
+            </group>
+          ))}
+        </group>
+      )}
+    </>
+  )
+}
+
+/** Figurina personalizată: în configurator un ursuleț pictat, ca exemplu (modelul real e după poza clientului). */
+function Figurine({ shape, radius, y, part }: { shape: CakeShape; radius: number; y: number; part: Part }) {
+  const fur = useDisposable(() => new THREE.MeshStandardMaterial({ color: '#B9824F', roughness: 0.6 }), [])
+  const light = useDisposable(() => new THREE.MeshStandardMaterial({ color: '#EBCFAE', roughness: 0.6 }), [])
+  const dark = useDisposable(() => new THREE.MeshPhysicalMaterial({ color: '#2B1B12', roughness: 0.25, clearcoat: 0.8 }), [])
+
+  const s = Math.min(1.15, Math.max(0.7, radius / 0.9))
+  const z = -0.1 * radius
+  if (!inPart(part, 0, z, CUT_WEDGES[shape])) return null
+
+  const ball = (key: string, material: THREE.Material, p: [number, number, number], sc: [number, number, number]) => (
+    <mesh key={key} material={material} position={p} scale={sc} castShadow>
+      <sphereGeometry args={[1, 24, 18]} />
+    </mesh>
+  )
+
+  return (
+    <group position={[0, y, z]} scale={[s, s, s]} rotation={[0, -0.2, 0]}>
+      {ball('body', fur, [0, 0.13, 0], [0.12, 0.13, 0.11])}
+      {ball('belly', light, [0, 0.12, 0.075], [0.075, 0.085, 0.045])}
+      {ball('head', fur, [0, 0.32, 0.01], [0.1, 0.095, 0.095])}
+      {ball('earL', fur, [-0.075, 0.4, 0], [0.038, 0.038, 0.025])}
+      {ball('earR', fur, [0.075, 0.4, 0], [0.038, 0.038, 0.025])}
+      {ball('snout', light, [0, 0.3, 0.09], [0.045, 0.035, 0.035])}
+      {ball('nose', dark, [0, 0.315, 0.123], [0.016, 0.012, 0.012])}
+      {ball('eyeL', dark, [-0.038, 0.345, 0.088], [0.012, 0.014, 0.01])}
+      {ball('eyeR', dark, [0.038, 0.345, 0.088], [0.012, 0.014, 0.01])}
+      {ball('armL', fur, [-0.115, 0.17, 0.035], [0.035, 0.065, 0.035])}
+      {ball('armR', fur, [0.115, 0.17, 0.035], [0.035, 0.065, 0.035])}
+      {ball('footL', fur, [-0.07, 0.035, 0.07], [0.045, 0.035, 0.055])}
+      {ball('footR', fur, [0.07, 0.035, 0.07], [0.045, 0.035, 0.055])}
+    </group>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Un nivel de tort (jumătatea „body” sau „slice”)
 // ---------------------------------------------------------------------------
 
@@ -1050,6 +1362,7 @@ interface TierProps {
   style: FrostingStyle
   frostingHex: string
   hasDrip: boolean
+  dripColor: string
   isTop: boolean
   /** Raza nivelului superior (0 dacă nu există) */
   upperRadius: number
@@ -1057,7 +1370,7 @@ interface TierProps {
   part: Part
 }
 
-function Tier({ dims, shape, flavor, style, frostingHex, hasDrip, isTop, upperRadius, toppings, part }: TierProps) {
+function Tier({ dims, shape, flavor, style, frostingHex, hasDrip, dripColor, isTop, upperRadius, toppings, part }: TierProps) {
   const { radius: r, height: H, y, index } = dims
   const frosted = style !== 'naked'
   const topY = H
@@ -1080,6 +1393,8 @@ function Tier({ dims, shape, flavor, style, frostingHex, hasDrip, isTop, upperRa
   }, [H, frosted])
 
   const seed = 1000 + index * 97
+  const ladyfingers = toppings.includes('ladyfingers')
+  const centerFree = !toppings.includes('figurine')
   const coreRadius = frosted ? r - SKIN : r
 
   return (
@@ -1125,11 +1440,24 @@ function Tier({ dims, shape, flavor, style, frostingHex, hasDrip, isTop, upperRa
       {style === 'textured' && (
         <>
           <PearlBorder shape={shape} radius={r} y={surfaceY + 0.018} color={frostingHex} part={part} inset={0.045} />
-          <PearlBorder shape={shape} radius={r} y={0.05} color={frostingHex} part={part} inset={0} />
+          {!ladyfingers && <PearlBorder shape={shape} radius={r} y={0.05} color={frostingHex} part={part} inset={0} />}
         </>
       )}
 
-      {hasDrip && <ChocolateDrip shape={shape} radius={r} height={H} topY={topY} seed={seed} part={part} />}
+      {hasDrip && (
+        <ChocolateDrip
+          shape={shape}
+          radius={r}
+          height={H}
+          topY={topY}
+          seed={seed}
+          part={part}
+          color={dripColor}
+          sides={!ladyfingers}
+        />
+      )}
+
+      {ladyfingers && <Ladyfingers shape={shape} radius={r} height={surfaceY} part={part} />}
 
       {toppings.includes('sprinkles') && (
         <Sprinkles
@@ -1143,10 +1471,17 @@ function Tier({ dims, shape, flavor, style, frostingHex, hasDrip, isTop, upperRa
         />
       )}
 
-      {isTop && toppings.includes('cherries') && <Cherries shape={shape} radius={r} y={surfaceY} part={part} />}
-      {isTop && toppings.includes('chocolateShards') && (
-        <ChocolateShards shape={shape} radius={r} y={surfaceY} seed={seed + 13} part={part} />
+      {isTop && toppings.includes('cherries') && (
+        <Cherries shape={shape} radius={r} y={surfaceY} part={part} centerFree={centerFree} />
       )}
+      {isTop && toppings.includes('chocolateShards') && (
+        <ChocolateShards shape={shape} radius={r} y={surfaceY} seed={seed + 13} part={part} centerFree={centerFree} />
+      )}
+      {isTop && toppings.includes('freshFruit') && <FreshFruit shape={shape} radius={r} y={surfaceY} part={part} />}
+      {isTop && toppings.includes('macarons') && (
+        <Macarons shape={shape} radius={r} y={surfaceY} part={part} frontOnly={toppings.includes('freshFruit')} />
+      )}
+      {isTop && !centerFree && <Figurine shape={shape} radius={r} y={surfaceY} part={part} />}
     </group>
   )
 }
@@ -1158,11 +1493,12 @@ interface TierStackProps {
   style: FrostingStyle
   frostingHex: string
   hasDrip: boolean
+  dripColor: string
   toppings: CakeConfig['toppings']
   part: Part
 }
 
-function TierStack({ tiers, shape, flavor, style, frostingHex, hasDrip, toppings, part }: TierStackProps) {
+function TierStack({ tiers, shape, flavor, style, frostingHex, hasDrip, dripColor, toppings, part }: TierStackProps) {
   return (
     <>
       {tiers.map((t, i) => (
@@ -1174,6 +1510,7 @@ function TierStack({ tiers, shape, flavor, style, frostingHex, hasDrip, toppings
           style={style}
           frostingHex={frostingHex}
           hasDrip={hasDrip}
+          dripColor={dripColor}
           isTop={i === tiers.length - 1}
           upperRadius={tiers[i + 1]?.radius ?? 0}
           toppings={toppings}
@@ -1270,7 +1607,9 @@ export default function CakeModel({ config, replayNonce = 0 }: CakeModelProps) {
   )
   const flavor = flavorColors(config.flavor)
   const frostingHex = (FROSTING_COLOR_OPTIONS.find((c) => c.id === config.frostingColor) ?? FROSTING_COLOR_OPTIONS[0]).hex
-  const hasDrip = config.toppings.includes('drip')
+  const drip = dripTopping(config.toppings)
+  const hasDrip = drip !== null
+  const dripColor = drip === 'caramelDrip' ? DRIP_COLORS.caramelDrip : DRIP_COLORS.drip
   const cut = CUT_WEDGES[config.shape]
 
   const sliceRef = useRef<THREE.Group>(null)
@@ -1367,6 +1706,7 @@ export default function CakeModel({ config, replayNonce = 0 }: CakeModelProps) {
           style={config.frostingStyle}
           frostingHex={frostingHex}
           hasDrip={hasDrip}
+          dripColor={dripColor}
           toppings={config.toppings}
           part="body"
         />
@@ -1380,6 +1720,7 @@ export default function CakeModel({ config, replayNonce = 0 }: CakeModelProps) {
             style={config.frostingStyle}
             frostingHex={frostingHex}
             hasDrip={hasDrip}
+            dripColor={dripColor}
             toppings={config.toppings}
             part="slice"
           />

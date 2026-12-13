@@ -188,4 +188,19 @@ describe('parseCakeConfig', () => {
     expect(c?.toppings).toEqual(['drip'])
     expect(c?.tiers).toBe(1)
   })
+
+  it('păstrează o singură glazură prelinsă: cea aleasă ultima', () => {
+    const c = parseCakeConfig({ ...DEFAULT_CONFIG, flavor: 'tort-exotic', toppings: ['drip', 'macarons', 'caramelDrip'] })
+    expect(c?.toppings).toEqual(['macarons', 'caramelDrip'])
+    expect(cfg({ toppings: ['caramelDrip', 'figurine', 'drip'] }).toppings).toEqual(['figurine', 'drip'])
+  })
+
+  it('acceptă decorurile din galeria Odette și le adună la preț', () => {
+    const all = ['freshFruit', 'macarons', 'ladyfingers', 'caramelDrip', 'figurine'] as const
+    const c = parseCakeConfig({ ...DEFAULT_CONFIG, flavor: 'tort-exotic', toppings: [...all] })
+    expect(c?.toppings).toEqual([...all])
+    const extra = all.reduce((sum, id) => sum + PRICES.topping[id], 0)
+    expect(PRICES.topping.figurine).toBe(200)
+    expect(calculatePrice(cfg({ toppings: [...all] }), PRICES).total).toBe(calculatePrice(cfg(), PRICES).total + extra)
+  })
 })

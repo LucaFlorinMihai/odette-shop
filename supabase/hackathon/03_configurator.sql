@@ -18,8 +18,9 @@
 --                          ca atare (pentru verificări și reclamații). Tot doar admin.
 --
 -- PREȚURILE SUPLIMENTELOR SUNT PROVIZORII, inventate pentru hackathon: de confirmat cu
--- Odette. Taxele de livrare sunt cele reale (aceleași ca în src/data/siteConfig.js), iar
--- prețul pe kg vine din catalog.
+-- Odette. Excepții, luate din oferta lor de evenimente: figurina personalizată (200 lei)
+-- și macarons (8 lei bucata, deci 48 lei pentru cele 6 de pe tort). Taxele de livrare sunt
+-- cele reale (aceleași ca în src/data/siteConfig.js), iar prețul pe kg vine din catalog.
 --
 -- Se poate rula de mai multe ori: nu suprascrie prețurile deja modificate (doar le adaugă
 -- pe cele care lipsesc). Ce șterge, doar din versiuni mai vechi ale fișierului: rândurile
@@ -98,6 +99,11 @@ insert into public.cake_option_prices (category, option_id, price) values
   ('topping', 'sprinkles', 20),
   ('topping', 'cherries', 40),
   ('topping', 'chocolateShards', 35),
+  ('topping', 'freshFruit', 45),
+  ('topping', 'macarons', 48),
+  ('topping', 'ladyfingers', 50),
+  ('topping', 'caramelDrip', 35),
+  ('topping', 'figurine', 200),
   ('delivery', 'free_over', 250),
   ('delivery', 'cluj', 15),
   ('delivery', 'outside', 25)

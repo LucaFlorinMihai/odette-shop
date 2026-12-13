@@ -1,5 +1,20 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { CalendarDays, Candy, Check, Cherry, Droplets, Info, Lock, RotateCcw, Sparkles } from 'lucide-react'
+import {
+  CalendarDays,
+  Candy,
+  Check,
+  Cherry,
+  Cookie,
+  Droplet,
+  Droplets,
+  Grape,
+  Info,
+  Lock,
+  PawPrint,
+  Ribbon,
+  RotateCcw,
+  Sparkles,
+} from 'lucide-react'
 import {
   FROSTING_COLOR_OPTIONS,
   FROSTING_STYLE_OPTIONS,
@@ -343,6 +358,11 @@ const TOPPING_ICONS: Record<ToppingId, typeof Droplets> = {
   sprinkles: Sparkles,
   cherries: Cherry,
   chocolateShards: Candy,
+  freshFruit: Grape,
+  macarons: Cookie,
+  ladyfingers: Ribbon,
+  caramelDrip: Droplet,
+  figurine: PawPrint,
 }
 
 // ---------------------------------------------------------------------------
