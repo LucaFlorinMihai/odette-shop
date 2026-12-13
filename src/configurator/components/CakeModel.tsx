@@ -310,6 +310,43 @@ function ringShape(shape: CakeShape, ro: number, ri: number, cut: CutWedge, part
   return s
 }
 
+/**
+ * Margine neregulată (stil Naked): cât iese sau intră peretele, în funcție de unghi și înălțime.
+ * Depinde doar de poziția din spațiu, deci corpul și felia se potrivesc exact la tăietură.
+ */
+export interface Wobble {
+  /** Cât se abate peretele, în unități 3D (± amp) */
+  amp: number
+  /** Înălțimea bazei stratului în nivel, ca straturile vecine să nu aibă același contur */
+  y0: number
+  seed: number
+}
+
+function edgeNoise(angle: number, y: number, seed: number): number {
+  const p = (k: number) => ((seed * 9301 + k * 49297) % 233280) / 233280 * TAU
+  return (
+    0.5 * Math.sin(3 * angle + p(1) + y * 2.1) +
+    0.3 * Math.sin(7 * angle + p(2) - y * 5.3) +
+    0.2 * Math.sin(17 * angle + p(3) + y * 9.7)
+  )
+}
+
+function applyWobble(geometry: THREE.BufferGeometry, r: number, wobble: Wobble) {
+  const pos = geometry.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
+    const z = pos.getZ(i)
+    const d = Math.hypot(x, z)
+    // Doar peretele exterior (și muchia lui de pe fața tăiată), nu centrul
+    const w = THREE.MathUtils.smoothstep(d / r, 0.6, 0.95)
+    if (w === 0 || d === 0) continue
+    const shift = wobble.amp * w * edgeNoise(Math.atan2(z, x), wobble.y0 + pos.getY(i), wobble.seed)
+    pos.setXYZ(i, x * (1 + shift / d), pos.getY(i), z * (1 + shift / d))
+  }
+  pos.needsUpdate = true
+  geometry.computeBoundingSphere()
+}
+
 /** Geometrie de strat cu baza la y = 0 și vârful la y = height (ExtrudeGeometry cu margini rotunjite fin). */
 function createSlabGeometry(
   shape: CakeShape,
@@ -318,6 +355,7 @@ function createSlabGeometry(
   bevel: number,
   part: Part,
   innerRadius: number | null,
+  wobble: Wobble | null = null,
 ): THREE.BufferGeometry {
   const cut = CUT_WEDGES[shape]
   const ro = r - bevel
@@ -339,6 +377,7 @@ function createSlabGeometry(
   extruded.translate(0, bevel, 0)
   const smooth = toCreasedNormals(extruded, Math.PI / 4)
   extruded.dispose()
+  if (wobble) applyWobble(smooth, r, wobble)
   return smooth
 }
 
@@ -575,6 +614,8 @@ interface SlabProps {
   part: Part
   /** Dacă e setat, se generează o coajă în formă de „C” / segmentul ei complementar */
   innerRadius?: number | null
+  /** Margine neregulată (stil Naked) */
+  wobble?: Wobble | null
 }
 
 /** Grosimea cojii de cremă de pe pereți */
@@ -586,10 +627,22 @@ const BEVEL = 0.012
 /** Rotunjirea muchiei superioare a capacului de cremă */
 const CAP_BEVEL = 0.02
 
-function Slab({ shape, radius, height, y = 0, color, variant, bevel = BEVEL, part, innerRadius = null }: SlabProps) {
+function Slab({
+  shape,
+  radius,
+  height,
+  y = 0,
+  color,
+  variant,
+  bevel = BEVEL,
+  part,
+  innerRadius = null,
+  wobble = null,
+}: SlabProps) {
   const geometry = useDisposable(
-    () => createSlabGeometry(shape, radius, height, bevel, part, innerRadius),
-    [shape, radius, height, bevel, part, innerRadius],
+    () => createSlabGeometry(shape, radius, height, bevel, part, innerRadius, wobble),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [shape, radius, height, bevel, part, innerRadius, wobble?.amp, wobble?.y0, wobble?.seed],
   )
   const material = useDisposable(() => createSlabMaterial(variant, color), [variant, color])
 
@@ -699,6 +752,104 @@ const makeDripMaterial = (color: string) =>
     clearcoatRoughness: 0.1,
     envMapIntensity: 0.55,
   })
+
+// ---------------------------------------------------------------------------
+// Stil Naked: strat subțire de cremă răzuit cu spatula, prin care se văd blaturile
+// ---------------------------------------------------------------------------
+
+/** Crema de unt de pe un tort naked (culoarea cremei nu se alege la acest stil) */
+const NAKED_CREAM = '#F7F0E3'
+
+let scrapedTexture: THREE.CanvasTexture | null = null
+
+/**
+ * Model de cremă răzuită (u = în jurul tortului, v = pe înălțime), folosit ca transparență:
+ * un voal subțire peste tot, dungi lungi orizontale mai groase (urmele spatulei) și mai
+ * multă cremă la muchia de sus și la bază. Se repetă perfect pe orizontală.
+ */
+function getScrapedTexture(): THREE.CanvasTexture {
+  if (scrapedTexture) return scrapedTexture
+  const W = 512
+  const H = 256
+  const [canvas, ctx] = makeCanvas(W, H)
+  const rand = mulberry32(2024)
+  // Dungi: lungi pe orizontală (kx mic), subțiri pe verticală (ky mare)
+  const waves = Array.from({ length: 14 }, (_, i) => ({
+    kx: 1 + Math.floor(rand() * (i < 5 ? 3 : 7)),
+    ky: 10 + rand() * (i < 5 ? 14 : 40),
+    phase: rand() * TAU,
+    amp: i < 5 ? 0.5 : 0.25,
+  }))
+  // Zgârieturi fine ale spatulei: câte o valoare pe rând de pixeli, netezită
+  const rows = Array.from({ length: H }, () => rand())
+  const line = rows.map((_, i) => (rows[i] + rows[(i + 1) % H] + rows[(i + H - 1) % H]) / 3)
+  const img = ctx.createImageData(W, H)
+  for (let py = 0; py < H; py++) {
+    const v = 1 - py / H
+    const rim = Math.max(THREE.MathUtils.smoothstep(v, 0.88, 0.98), 1 - THREE.MathUtils.smoothstep(v, 0.01, 0.07))
+    for (let px = 0; px < W; px++) {
+      const x = px / W
+      let n = 0
+      // Fiecare dungă e orizontală; doar se unduiește puțin pe verticală de-a lungul tortului
+      for (const w of waves) n += w.amp * Math.sin(w.ky * v * TAU * 0.25 + w.phase + 0.9 * Math.sin(TAU * w.kx * x + w.phase * 3))
+      const streak = 0.5 + 0.5 * Math.tanh(2.2 * n - 0.35)
+      const scratch = (line[py] - 0.5) * 0.35 * (0.6 + 0.4 * Math.sin(TAU * 3 * x + py * 0.07))
+      const alpha = 0.16 + 0.62 * streak + scratch + rim * 0.55
+      const g = Math.round(THREE.MathUtils.clamp(alpha, 0, 0.95) * 255)
+      const k = (py * W + px) * 4
+      img.data[k] = img.data[k + 1] = img.data[k + 2] = g
+      img.data[k + 3] = 255
+    }
+  }
+  ctx.putImageData(img, 0, 0)
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.colorSpace = THREE.NoColorSpace
+  tex.wrapS = THREE.RepeatWrapping
+  tex.wrapT = THREE.ClampToEdgeWrapping
+  scrapedTexture = tex
+  return tex
+}
+
+/** Coordonate de textură: u în jurul tortului, v pe înălțime. Cusătura cade în pana feliei (nu se vede). */
+function scrapedUVs(geometry: THREE.BufferGeometry, height: number, part: Part, repeat: number) {
+  const pos = geometry.attributes.position as THREE.BufferAttribute
+  const uv = new Float32Array(pos.count * 2)
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
+    const z = pos.getZ(i)
+    // Corpul n-are pana din față, felia n-are spatele: cusătura (±π) cade acolo unde lipsește peretele
+    const a = part === 'body' ? Math.atan2(-x, -z) : Math.atan2(x, z)
+    uv[i * 2] = ((a + Math.PI) / TAU) * repeat
+    uv[i * 2 + 1] = pos.getY(i) / height
+  }
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+}
+
+function ScrapedCream({ shape, radius, height, part }: { shape: CakeShape; radius: number; height: number; part: Part }) {
+  const geometry = useDisposable(() => {
+    const g = createSlabGeometry(shape, radius + 0.024, height, 0.004, part, radius + 0.004, {
+      amp: 0.012,
+      y0: 0,
+      seed: 5,
+    })
+    scrapedUVs(g, height, part, Math.max(2, Math.round(radius * 3)))
+    return g
+  }, [shape, radius, height, part])
+  const material = useDisposable(() => {
+    const t = getScrapedTexture()
+    // Voal translucid: se desenează după blaturi, deci nu scrie în buffer-ul de adâncime
+    return new THREE.MeshStandardMaterial({
+      color: NAKED_CREAM,
+      alphaMap: t,
+      transparent: true,
+      depthWrite: false,
+      bumpMap: t,
+      bumpScale: 0.006,
+      roughness: 0.6,
+    })
+  }, [])
+  return <mesh geometry={geometry} material={material} castShadow receiveShadow />
+}
 
 // ---------------------------------------------------------------------------
 // Suportul de tort din porțelan, cu bordură aurie
@@ -1406,11 +1557,30 @@ function Tier({ dims, shape, flavor, style, frostingHex, hasDrip, dripColor, isT
           radius={!frosted && l.kind === 'cream' ? coreRadius + 0.018 : coreRadius}
           height={l.h}
           y={l.y}
+          wobble={frosted ? null : { amp: l.kind === 'cream' ? 0.022 : 0.01, y0: y + l.y, seed: index * 7 + i }}
           color={l.kind === 'sponge' ? flavor.sponge : flavor.filling}
           variant={l.kind === 'sponge' ? 'sponge' : 'filling'}
           part={part}
         />
       ))}
+
+      {!frosted && (
+        <>
+          {/* Naked: cremă răzuită pe pereți și un strat subțire deasupra */}
+          <ScrapedCream shape={shape} radius={coreRadius} height={H} part={part} />
+          <Slab
+            shape={shape}
+            radius={coreRadius + 0.006}
+            height={0.045}
+            y={H - 0.035}
+            color={NAKED_CREAM}
+            variant="butter"
+            bevel={0.018}
+            part={part}
+            wobble={{ amp: 0.012, y0: y + H, seed: index * 7 + 11 }}
+          />
+        </>
+      )}
 
       {frosted && (
         <>
