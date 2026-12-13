@@ -46,3 +46,7 @@ Supabase SQL that has been applied by hand lives in `supabase/sql/` (for example
 The business's details (address, phone, opening hours, delivery fees, company data, map links) live in `src/data/siteConfig.js`; the footer, contact page, homepage and the structured data for search engines read them from there. Holidays and special hours are rows in the Supabase table `special_days` (`supabase/sql/2026-10-05_special_days_and_fixes.sql`); the live "Deschis acum / Închis · deschide …" status (`src/lib/openingHours.js`, tested in `src/test/opening-hours.test.js`) is worked out in the browser in Romanian time, never at build time.
 
 The contact form posts to the Supabase Edge Function `supabase/functions/submit-enquiry` (spam checks, phone number required, saves to `contact_submissions`, emails the shop through Resend with the phone and a WhatsApp link; every email subject starts with `[Comanda Site]`). It is deployed by pasting `index.ts` into Supabase → Edge Functions → `submit-enquiry` (or `npx supabase functions deploy submit-enquiry`); its secret `RESEND_API_KEY` is set under Edge Functions → Secrets. Tests: `src/test/submit-enquiry.test.js`.
+
+## Cake configurator
+
+The 3D cake builder at `/configurator-tort` (online orders, card payments, edible photo) and how to set it up: [`docs/configurator-tort.md`](docs/configurator-tort.md) (in Romanian).
