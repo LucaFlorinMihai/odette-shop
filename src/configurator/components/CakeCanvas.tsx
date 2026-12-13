@@ -35,9 +35,15 @@ const HERO_OFFSET = HERO_POSITION.clone().sub(HERO_TARGET)
 const HERO_DIST = HERO_OFFSET.length()
 const HERO_DIR = HERO_OFFSET.clone().normalize()
 
+/** Loc deasupra tortului pentru decorurile înalte (figurina, bucățile de ciocolată) */
+const DECOR_HEADROOM = 0.45
+/** Spațiu liber în jurul tortului, ca proporție din cadru */
+const FRAME_MARGIN = 1.08
+
 /**
- * Pentru tortul implicit (mediu, 1 nivel) rezultă exact cadrul hero. Pentru alte
- * dimensiuni / niveluri, camera se depărtează doar cât e nevoie ca tortul să încapă.
+ * Camera încadrează tot tortul: platoul, nivelurile și decorurile de deasupra, cu puțină
+ * margine. Tortul e aproximat cu o sferă care îl cuprinde, ca fața lui (mai aproape de
+ * cameră, deci mai mare în perspectivă) să nu iasă din cadru.
  */
 function computeGoal(size: CakeSize, tiers: TierCount, mode: ViewMode, aspect: number): CameraGoal {
   // Fără toppinguri, ca să nu se reîncadreze camera la fiecare activare de drip
@@ -66,11 +72,13 @@ function computeGoal(size: CakeSize, tiers: TierCount, mode: ViewMode, aspect: n
     }
   }
 
-  const ty = HERO_TARGET.y + Math.max(0, topY - (STAND_TOP + 1)) * 0.5
-  const needV = (topY - ty) / tanV
-  const needH = (m.baseRadius * 1.12) / tanH
-  const dist = Math.max(HERO_DIST, needV, needH)
-  const target = new THREE.Vector3(0, ty, 0)
+  const top = topY + DECOR_HEADROOM
+  const bottom = STAND_TOP - 0.1
+  const halfHeight = (top - bottom) / 2
+  const halfWidth = m.baseRadius + 0.2
+  const sphere = Math.hypot(halfHeight, halfWidth) * FRAME_MARGIN
+  const dist = Math.max(HERO_DIST, sphere / tanV, sphere / tanH)
+  const target = new THREE.Vector3(0, bottom + halfHeight * 0.9, 0)
   return { target, position: target.clone().add(HERO_DIR.clone().multiplyScalar(dist)) }
 }
 
