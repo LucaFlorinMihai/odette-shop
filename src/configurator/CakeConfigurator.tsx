@@ -8,6 +8,7 @@ import SummaryModal, { buildRows } from './components/SummaryModal'
 import TieredCakeNotice from './components/TieredCakeNotice'
 import CheckoutModal from './components/CheckoutModal'
 import { readPaymentReturn, type PaymentReturn } from '../services/cakeOrderService'
+import type { CakePhoto } from './lib/photo'
 import { PricesProvider, usePrices } from './prices'
 import { LangProvider, toLang, useConfiguratorText, useLang } from './i18n'
 import { calculatePrice, defaultConfig, formatLei, normalizeConfig, type CakeConfig, type PriceTable } from './types/cake'
@@ -51,6 +52,14 @@ function ConfiguratorPage() {
   const [mounted, setMounted] = useState(false)
   const [paymentReturn, setPaymentReturn] = useState<PaymentReturn | null>(null)
   const [checkoutOpen, setCheckoutOpen] = useState(false)
+  // Poza comestibilă: doar în browser, până la comandă
+  const [photo, setPhoto] = useState<CakePhoto | null>(null)
+
+  // O poză înlocuită (sau pagina închisă) își eliberează memoria
+  useEffect(() => {
+    if (!photo) return
+    return () => URL.revokeObjectURL(photo.url)
+  }, [photo])
 
   // Doar în browser: când clientul revine de la plată (?comanda=…), deschidem rezultatul.
   useEffect(() => {
@@ -95,7 +104,10 @@ function ConfiguratorPage() {
     ...buildRows(config, prices, lang).map((r) => `• ${r.label}: ${r.value}`),
     `• ${t.estimate}: ${formatLei(calculatePrice(config, prices).total, lang)}`,
   ].join('\n')
-  const resetConfig = useCallback(() => setConfig(defaultConfig(prices)), [prices])
+  const resetConfig = useCallback(() => {
+    setConfig(defaultConfig(prices))
+    setPhoto(null)
+  }, [prices])
   const openCheckout = useCallback(() => {
     setSummaryOpen(false)
     setCheckoutOpen(true)
@@ -124,7 +136,7 @@ function ConfiguratorPage() {
           <div className="h-[440px] overflow-hidden rounded-2xl bg-studio sm:h-[520px] lg:h-[calc(100vh-172px)] lg:max-h-[660px] lg:min-h-[480px]">
             {mounted ? (
               <Suspense fallback={<CanvasFallback />}>
-                <CakeCanvas config={config} onChange={updateConfig} />
+                <CakeCanvas config={config} onChange={updateConfig} photoUrl={photo?.url ?? null} />
               </Suspense>
             ) : (
               <CanvasFallback />
@@ -138,6 +150,8 @@ function ConfiguratorPage() {
           onChange={updateConfig}
           onOpenSummary={() => setSummaryOpen(true)}
           onReset={resetConfig}
+          photo={photo}
+          onPhoto={setPhoto}
         />
       </section>
 
@@ -155,7 +169,9 @@ function ConfiguratorPage() {
         onClose={closeTiered}
         onRequestQuote={requestQuote}
       />
-      {checkoutOpen && <CheckoutModal open config={config} onClose={closeCheckout} paymentReturn={paymentReturn} />}
+      {checkoutOpen && (
+        <CheckoutModal open config={config} photo={photo} onClose={closeCheckout} paymentReturn={paymentReturn} />
+      )}
     </div>
   )
 }

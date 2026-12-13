@@ -11,6 +11,7 @@ import {
   type PriceTable,
 } from './cake.ts'
 import type { OrderQuote } from './order.ts'
+import { PHOTO_BUCKET, PHOTO_KEEP_DAYS, bytesToBase64 } from './photo.ts'
 
 export type PaymentMode = 'test' | 'netopia' | 'stripe' | 'off'
 
@@ -100,6 +101,16 @@ export function database(deps: Deps) {
 }
 export type Db = ReturnType<typeof database>
 
+/** Fișierele din bucket-ul privat al pozelor comestibile, cu service role. */
+export function photoStorage(deps: Deps) {
+  const { supabaseUrl, serviceKey } = deps.env
+  return (path: string, init: RequestInit = {}) =>
+    deps.fetch(`${supabaseUrl}/storage/v1/object/${PHOTO_BUCKET}/${path}`, {
+      ...init,
+      headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, ...init.headers },
+    })
+}
+
 async function rows<T>(db: Db, path: string): Promise<T[]> {
   const res = await db(path)
   if (!res.ok) throw new Error(`GET ${path.split('?')[0]} failed: HTTP ${res.status} ${await res.text()}`)
@@ -141,6 +152,8 @@ export interface OrderRow {
   payment_provider: string
   provider_payment_id: string | null
   emailed_at: string | null
+  /** Poza comestibilă, în bucket-ul cake-photos (null = fără poză sau deja ștearsă) */
+  photo_path?: string | null
 }
 
 const ORDER_ID = /^ODT-[A-Z0-9]{8}$/
@@ -257,6 +270,9 @@ export function shopEmailFor(order: OrderRow) {
       `Data: ${when}`,
       `${FULFILLMENT_LABELS[order.fulfillment] ?? order.fulfillment}${order.address ? `: ${order.address}` : ''}`,
       order.inscription ? `Mesaj pe tort: „${order.inscription}”` : null,
+      order.photo_path
+        ? `Poză comestibilă: atașată la acest e-mail (și în Supabase → Storage → ${PHOTO_BUCKET}/${order.photo_path}).`
+        : null,
       order.notes ? `Observații: ${order.notes}` : null,
       '',
       'Tortul:',
@@ -292,7 +308,8 @@ async function sendPaidEmails(deps: Deps, db: Db, order: OrderRow) {
     console.warn('RESEND_API_KEY is not set: order paid, no email sent')
     return
   }
-  const send = (to: string, message: { subject: string; text: string[] | string }) =>
+  type Attachment = { filename: string; content: string }
+  const send = (to: string, message: { subject: string; text: string[] | string }, attachments: Attachment[] = []) =>
     deps.fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
@@ -301,11 +318,20 @@ async function sendPaidEmails(deps: Deps, db: Db, order: OrderRow) {
         to: [to],
         subject: `${SUBJECT_PREFIX} ${message.subject}`,
         text: Array.isArray(message.text) ? message.text.join('\n') : message.text,
+        ...(attachments.length ? { attachments } : {}),
       }),
     })
   try {
+    // Poza comestibilă merge doar la cofetărie, ca atașament
+    const attachments: Attachment[] = []
+    if (order.photo_path) {
+      const photo = await photoStorage(deps)(order.photo_path)
+      if (photo.ok) {
+        attachments.push({ filename: order.photo_path, content: bytesToBase64(new Uint8Array(await photo.arrayBuffer())) })
+      } else console.error(`${order.id}: photo not attached: HTTP ${photo.status}`)
+    }
     const [shop, customer] = await Promise.all([
-      send(shopEmail, shopEmailFor(order)),
+      send(shopEmail, shopEmailFor(order), attachments),
       send(order.customer_email, customerEmailFor(order)),
     ])
     if (!shop.ok) console.error(`${order.id}: shop email failed: HTTP ${shop.status} ${await shop.text()}`)
@@ -320,5 +346,41 @@ async function sendPaidEmails(deps: Deps, db: Db, order: OrderRow) {
   } catch (error) {
     // Plata e deja salvată: un e-mail eșuat nu trebuie să o anuleze
     console.error(`${order.id}: emails failed`, error)
+  }
+}
+
+// ---------------------------------------------------------------------------------------
+// Pozele comestibile se șterg la PHOTO_KEEP_DAYS zile după data tortului (date personale).
+// Rulează la fiecare comandă nouă, câte puțin, și nu oprește niciodată comanda.
+// ---------------------------------------------------------------------------------------
+
+export async function purgeOldPhotos(deps: Deps, db: Db, today: Date, limit = 20): Promise<number> {
+  const cutoff = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate() - PHOTO_KEEP_DAYS))
+    .toISOString()
+    .slice(0, 10)
+  try {
+    const res = await db(`cake_orders?select=id,photo_path&photo_path=not.is.null&pickup_date=lt.${cutoff}&limit=${limit}`)
+    if (!res.ok) throw new Error(`HTTP ${res.status} ${await res.text()}`)
+    const old = (await res.json()) as { id: string; photo_path: string }[]
+    const files = photoStorage(deps)
+    let removed = 0
+    for (const { id, photo_path } of old) {
+      const gone = await files(photo_path, { method: 'DELETE' })
+      // 404 / 400 „not found”: fișierul nu mai e acolo, doar ștergem referința
+      if (!gone.ok && gone.status !== 404 && gone.status !== 400) {
+        console.error(`${id}: photo not deleted: HTTP ${gone.status}`)
+        continue
+      }
+      await db(`cake_orders?id=eq.${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ photo_path: null }),
+      })
+      removed++
+    }
+    if (removed) console.info(`deleted ${removed} old cake photo(s)`)
+    return removed
+  } catch (error) {
+    console.error('old photos not purged', error)
+    return 0
   }
 }

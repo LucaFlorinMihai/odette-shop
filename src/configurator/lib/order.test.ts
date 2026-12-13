@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { seedPrices } from '../test/seedPrices'
 import { defaultConfig } from '../types/cake'
-import { deliveryFee, inscriptionMax, quoteOrder, toIsoDate, validateOrder } from './order'
+import { deliveryFee, hasPhoto, inscriptionMax, photoMessage, quoteOrder, toIsoDate, validateOrder } from './order'
 
 const PRICES = seedPrices()
 const TODAY = new Date(2026, 11, 12) // 12 dec. 2026
@@ -124,5 +124,34 @@ describe('livrare', () => {
 describe('toIsoDate', () => {
   it('folosește data locală', () => {
     expect(toIsoDate(new Date(2026, 0, 5))).toBe('2026-01-05')
+  })
+})
+
+describe('poza comestibilă', () => {
+  const withPhoto = { ...CONFIG, toppings: ['photo' as const] }
+
+  it('cere confirmarea dreptului de a folosi poza', () => {
+    const r = validateOrder({ ...validInput(), config: withPhoto }, PRICES, TODAY)
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.errors.photo).toBe('Confirmă că ai dreptul să folosești această poză.')
+    const en = validateOrder({ ...validInput(), config: withPhoto }, PRICES, TODAY, 'en')
+    if (!en.ok) expect(en.errors.photo).toBe('Please confirm that you have the right to use this photo.')
+  })
+
+  it('cu confirmarea, comanda trece și o păstrează', () => {
+    const r = validateOrder({ ...validInput(), config: withPhoto, photoRights: true }, PRICES, TODAY)
+    expect(r.ok && r.order.photoRights).toBe(true)
+  })
+
+  it('fără poză, confirmarea nu contează', () => {
+    const r = validateOrder({ ...validInput(), photoRights: true }, PRICES, TODAY)
+    expect(r.ok && r.order.photoRights).toBeUndefined()
+  })
+
+  it('mesajele pentru poză lipsă sau greșită', () => {
+    expect(photoMessage('photo')).toBe('Alege poza pentru tort.')
+    expect(photoMessage('photoInvalid', 'en')).toMatch(/could not be read/)
+    expect(hasPhoto(withPhoto)).toBe(true)
+    expect(hasPhoto(CONFIG)).toBe(false)
   })
 })

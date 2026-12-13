@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, type DependencyList } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DependencyList } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {
+  CENTER_TOPPINGS,
   CRUMB_COUNT,
   CUT_WEDGES,
   DRIP_CAP,
@@ -1054,7 +1055,15 @@ function Sprinkles({ shape, radius, innerExclusion, inset, y, seed, part }: Spri
 }
 
 /** Poziții simetrice (x, z) în raport cu raza nivelului superior. */
-function cherryLayout(shape: CakeShape, r: number, centerFree: boolean): [number, number][] {
+function cherryLayout(shape: CakeShape, r: number, centerFree: boolean, aroundPhoto: boolean): [number, number][] {
+  // Cu poză comestibilă în centru: cireșele stau pe margine, de jur împrejur
+  if (aroundPhoto) {
+    const count = r >= 0.8 ? 8 : 6
+    // Fără punctele care intră peste poză (scobitura de sus a inimii)
+    return outlinePoints(shape, r * 0.78, count)
+      .filter((p) => Math.hypot(p.x, p.z) > r * 0.6)
+      .map((p) => [p.x, p.z])
+  }
   if (shape === 'heart') {
     return [
       [-0.42 * r, -0.22 * r],
@@ -1081,13 +1090,16 @@ function Cherries({
   y,
   part,
   centerFree,
+  aroundPhoto = false,
 }: {
   shape: CakeShape
   radius: number
   y: number
   part: Part
-  /** false când figurina stă în centru */
+  /** false când figurina sau poza stă în centru */
   centerFree: boolean
+  /** Poza comestibilă ocupă mijlocul: cireșele merg pe margine */
+  aroundPhoto?: boolean
 }) {
   const cherryMaterial = useDisposable(
     () =>
@@ -1104,10 +1116,10 @@ function Cherries({
   const cherryR = Math.min(0.1, Math.max(0.06, (0.1 * radius) / 0.9))
   const positions = useMemo(() => {
     const cut = CUT_WEDGES[shape]
-    return cherryLayout(shape, radius, centerFree)
+    return cherryLayout(shape, radius, centerFree, aroundPhoto)
       .map(([x, z], i) => ({ x, z, i }))
       .filter((c) => inPart(part, c.x, c.z, cut))
-  }, [shape, radius, part, centerFree])
+  }, [shape, radius, part, centerFree, aroundPhoto])
 
   const stemGeo = useDisposable(() => {
     const curve = new THREE.CatmullRomCurve3([
@@ -1142,6 +1154,7 @@ function ChocolateShards({
   seed,
   part,
   centerFree,
+  aroundPhoto = false,
 }: {
   shape: CakeShape
   radius: number
@@ -1150,6 +1163,8 @@ function ChocolateShards({
   part: Part
   /** false când figurina stă în centru: bucățile se mută mai spre margine */
   centerFree: boolean
+  /** Poza comestibilă ocupă mijlocul: bucățile stau lângă margine */
+  aroundPhoto?: boolean
 }) {
   const darkMaterial = useDisposable(
     () =>
@@ -1182,7 +1197,7 @@ function ChocolateShards({
     const ringCount = radius >= 0.8 ? 5 : 4
     for (let i = 0; i < ringCount; i++) {
       const a = (i / ringCount) * Math.PI * 2
-      const rho = radius * (centerFree ? 0.2 : 0.42)
+      const rho = radius * (aroundPhoto ? 0.74 : centerFree ? 0.2 : 0.42)
       items.push({
         x: Math.cos(a) * rho,
         z: Math.sin(a) * rho,
@@ -1196,7 +1211,7 @@ function ChocolateShards({
     }
     if (centerFree) items.push({ x: 0, z: 0, angle: 0.4, w: 0.2 * scale, h: 0.62 * scale, tilt: 0.08, spin: 0.2, milk: false })
     return items.filter((it) => inPart(part, it.x, it.z, cut))
-  }, [shape, radius, seed, part, centerFree])
+  }, [shape, radius, seed, part, centerFree, aroundPhoto])
 
   return (
     <>
@@ -1468,6 +1483,93 @@ function Ladyfingers({ shape, radius, height, part }: { shape: CakeShape; radius
 }
 
 /** Figurina personalizată: în configurator un ursuleț pictat, ca exemplu (modelul real e după poza clientului). */
+// ---------------------------------------------------------------------------
+// Poza comestibilă: foaie de zahăr în mijlocul tortului, cu forma tortului
+// ---------------------------------------------------------------------------
+
+/** Cât din raza tortului ocupă poza */
+const PHOTO_SCALE: Record<CakeShape, number> = { round: 0.54, rectangle: 0.6, heart: 0.56 }
+
+/** Încarcă poza clientului ca textură; o eliberează la schimbare. */
+function usePhotoTexture(url: string | null): THREE.Texture | null {
+  const [texture, setTexture] = useState<THREE.Texture | null>(null)
+  useEffect(() => {
+    setTexture(null)
+    if (!url) return
+    let alive = true
+    let loaded: THREE.Texture | null = null
+    new THREE.TextureLoader().load(url, (t) => {
+      if (!alive) {
+        t.dispose()
+        return
+      }
+      t.colorSpace = THREE.SRGBColorSpace
+      t.anisotropy = 8
+      loaded = t
+      setTexture(t)
+    })
+    return () => {
+      alive = false
+      loaded?.dispose()
+    }
+  }, [url])
+  return url ? texture : null
+}
+
+function EdiblePhoto({
+  shape,
+  radius,
+  y,
+  part,
+  texture,
+}: {
+  shape: CakeShape
+  radius: number
+  y: number
+  part: Part
+  texture: THREE.Texture | null
+}) {
+  const image = texture?.image as { width: number; height: number } | undefined
+  const aspect = image && image.height > 0 ? image.width / image.height : 1
+  const geometry = useDisposable(() => {
+    const R = radius * PHOTO_SCALE[shape]
+    const g = new THREE.ShapeGeometry(wedgeShape(shape, R, CUT_WEDGES[shape], part), 48)
+    // Coordonatele pozei se raportează la forma întreagă, ca felia și corpul să se potrivească
+    const full = makeOutlineShape(shape, R).getPoints(96)
+    const minX = Math.min(...full.map((p) => p.x))
+    const maxX = Math.max(...full.map((p) => p.x))
+    const minY = Math.min(...full.map((p) => p.y))
+    const maxY = Math.max(...full.map((p) => p.y))
+    const w = maxX - minX
+    const h = maxY - minY
+    // „Cover”: poza umple forma; ce prisosește se taie egal din ambele părți
+    const boxAspect = w / h
+    const su = aspect > boxAspect ? boxAspect / aspect : 1
+    const sv = aspect > boxAspect ? 1 : aspect / boxAspect
+    const pos = g.attributes.position as THREE.BufferAttribute
+    const uv = new Float32Array(pos.count * 2)
+    for (let i = 0; i < pos.count; i++) {
+      uv[i * 2] = 0.5 + ((pos.getX(i) - (minX + maxX) / 2) / w) * su
+      uv[i * 2 + 1] = 0.5 + ((pos.getY(i) - (minY + maxY) / 2) / h) * sv
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+    g.rotateX(-Math.PI / 2)
+    return g
+  }, [shape, radius, part, aspect])
+  // Fără lumină: lumina puternică a scenei ar decolora poza. O tentă caldă, ca foaia de zahăr.
+  const material = useDisposable(
+    () =>
+      new THREE.MeshBasicMaterial({
+        ...(texture ? { map: texture, color: '#EAE4DA' } : { color: '#F4EFE6' }),
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      }),
+    [texture],
+  )
+  return <mesh geometry={geometry} material={material} position={[0, y + 0.004, 0]} receiveShadow />
+}
+
 function Figurine({ shape, radius, y, part }: { shape: CakeShape; radius: number; y: number; part: Part }) {
   const fur = useDisposable(() => new THREE.MeshStandardMaterial({ color: '#B9824F', roughness: 0.6 }), [])
   const light = useDisposable(() => new THREE.MeshStandardMaterial({ color: '#EBCFAE', roughness: 0.6 }), [])
@@ -1519,9 +1621,24 @@ interface TierProps {
   upperRadius: number
   toppings: CakeConfig['toppings']
   part: Part
+  /** Poza comestibilă (null = aleasă, dar încă fără fișier: o foaie albă) */
+  photo: THREE.Texture | null
 }
 
-function Tier({ dims, shape, flavor, style, frostingHex, hasDrip, dripColor, isTop, upperRadius, toppings, part }: TierProps) {
+function Tier({
+  dims,
+  shape,
+  flavor,
+  style,
+  frostingHex,
+  hasDrip,
+  dripColor,
+  isTop,
+  upperRadius,
+  toppings,
+  part,
+  photo,
+}: TierProps) {
   const { radius: r, height: H, y, index } = dims
   const frosted = style !== 'naked'
   const topY = H
@@ -1545,7 +1662,8 @@ function Tier({ dims, shape, flavor, style, frostingHex, hasDrip, dripColor, isT
 
   const seed = 1000 + index * 97
   const ladyfingers = toppings.includes('ladyfingers')
-  const centerFree = !toppings.includes('figurine')
+  const centerFree = !toppings.some((t) => CENTER_TOPPINGS.includes(t))
+  const withPhoto = toppings.includes('photo')
   const coreRadius = frosted ? r - SKIN : r
 
   return (
@@ -1642,16 +1760,25 @@ function Tier({ dims, shape, flavor, style, frostingHex, hasDrip, dripColor, isT
       )}
 
       {isTop && toppings.includes('cherries') && (
-        <Cherries shape={shape} radius={r} y={surfaceY} part={part} centerFree={centerFree} />
+        <Cherries shape={shape} radius={r} y={surfaceY} part={part} centerFree={centerFree} aroundPhoto={withPhoto} />
       )}
       {isTop && toppings.includes('chocolateShards') && (
-        <ChocolateShards shape={shape} radius={r} y={surfaceY} seed={seed + 13} part={part} centerFree={centerFree} />
+        <ChocolateShards
+          shape={shape}
+          radius={r}
+          y={surfaceY}
+          seed={seed + 13}
+          part={part}
+          centerFree={centerFree}
+          aroundPhoto={withPhoto}
+        />
       )}
       {isTop && toppings.includes('freshFruit') && <FreshFruit shape={shape} radius={r} y={surfaceY} part={part} />}
       {isTop && toppings.includes('macarons') && (
         <Macarons shape={shape} radius={r} y={surfaceY} part={part} frontOnly={toppings.includes('freshFruit')} />
       )}
-      {isTop && !centerFree && <Figurine shape={shape} radius={r} y={surfaceY} part={part} />}
+      {isTop && toppings.includes('figurine') && <Figurine shape={shape} radius={r} y={surfaceY} part={part} />}
+      {isTop && withPhoto && <EdiblePhoto shape={shape} radius={r} y={surfaceY} part={part} texture={photo} />}
     </group>
   )
 }
@@ -1666,9 +1793,10 @@ interface TierStackProps {
   dripColor: string
   toppings: CakeConfig['toppings']
   part: Part
+  photo: THREE.Texture | null
 }
 
-function TierStack({ tiers, shape, flavor, style, frostingHex, hasDrip, dripColor, toppings, part }: TierStackProps) {
+function TierStack({ tiers, shape, flavor, style, frostingHex, hasDrip, dripColor, toppings, part, photo }: TierStackProps) {
   return (
     <>
       {tiers.map((t, i) => (
@@ -1685,6 +1813,7 @@ function TierStack({ tiers, shape, flavor, style, frostingHex, hasDrip, dripColo
           upperRadius={tiers[i + 1]?.radius ?? 0}
           toppings={toppings}
           part={part}
+          photo={photo}
         />
       ))}
     </>
@@ -1767,9 +1896,12 @@ interface CakeModelProps {
   config: CakeConfig
   /** Se incrementează pentru a reda din nou animația feliei */
   replayNonce?: number
+  /** Poza comestibilă aleasă de client (object URL, rămâne în browser) */
+  photoUrl?: string | null
 }
 
-export default function CakeModel({ config, replayNonce = 0 }: CakeModelProps) {
+export default function CakeModel({ config, replayNonce = 0, photoUrl = null }: CakeModelProps) {
+  const photo = usePhotoTexture(photoUrl)
   const metrics = useMemo(
     () => getCakeMetrics(config),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1879,6 +2011,7 @@ export default function CakeModel({ config, replayNonce = 0 }: CakeModelProps) {
           dripColor={dripColor}
           toppings={config.toppings}
           part="body"
+          photo={photo}
         />
 
         {/* Felia complementară (strat, cremă, margele, drip și toppinguri identice) */}
@@ -1893,6 +2026,7 @@ export default function CakeModel({ config, replayNonce = 0 }: CakeModelProps) {
             dripColor={dripColor}
             toppings={config.toppings}
             part="slice"
+            photo={photo}
           />
         </group>
 

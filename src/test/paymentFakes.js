@@ -1,4 +1,4 @@
-// A fake Supabase (REST, in memory), NETOPIA and Resend for the payment function tests.
+// A fake Supabase (REST and Storage, in memory), NETOPIA and Resend for the payment function tests.
 // Every call is recorded; nothing leaves the machine.
 import { CATALOG_CAKES, seedPriceRows } from '../configurator/test/seedPrices.ts';
 
@@ -51,6 +51,8 @@ export function fakeServices({ env = {}, counts = [0, 0], netopia = null, stripe
     products: CATALOG_CAKES,
     orders: new Map(),
     events: [],
+    /** Storage: bucket-ul cake-photos (cale → octeți) */
+    photos: new Map(),
   };
   const calls = [];
   const remainingCounts = [...counts];
@@ -58,6 +60,22 @@ export function fakeServices({ env = {}, counts = [0, 0], netopia = null, stripe
   const fetch = async (input, init = {}) => {
     const url = new URL(String(input));
     const method = init.method || 'GET';
+    const storage = url.pathname.match(/^\/storage\/v1\/object\/cake-photos\/(.+)$/);
+    if (url.origin === 'https://db.test' && storage) {
+      const path = decodeURIComponent(storage[1]);
+      calls.push({ url: url.toString(), method, body: null, headers: init.headers || {} });
+      if (method === 'POST') {
+        if (db.photos.has(path)) return new Response('{"error":"Duplicate"}', { status: 409 });
+        db.photos.set(path, new Uint8Array(init.body));
+        return new Response('{}', { status: 200 });
+      }
+      if (!db.photos.has(path)) return new Response('{"error":"not_found"}', { status: 400 });
+      if (method === 'DELETE') {
+        db.photos.delete(path);
+        return new Response('[]', { status: 200 });
+      }
+      return new Response(db.photos.get(path), { status: 200, headers: { 'content-type': 'image/jpeg' } });
+    }
     const body = url.origin === 'https://api.stripe.com' || !init.body ? null : JSON.parse(init.body);
     calls.push({ url: url.toString(), method, body, headers: init.headers || {} });
     const json = (data, status = 200) => new Response(JSON.stringify(data), { status });
@@ -78,6 +96,15 @@ export function fakeServices({ env = {}, counts = [0, 0], netopia = null, stripe
         if (method === 'PATCH') {
           db.orders.set(id, { ...db.orders.get(id), ...body });
           return new Response(null, { status: 204 });
+        }
+        // Pozele vechi: photo_path=not.is.null&pickup_date=lt.YYYY-MM-DD
+        const before = url.searchParams.get('pickup_date');
+        if (url.searchParams.get('photo_path') === 'not.is.null' && before?.startsWith('lt.')) {
+          return json(
+            [...db.orders.values()]
+              .filter((o) => o.photo_path && o.pickup_date < before.slice(3))
+              .map((o) => ({ id: o.id, photo_path: o.photo_path }))
+          );
         }
         return json(db.orders.has(id) ? [db.orders.get(id)] : []);
       }
@@ -108,3 +135,16 @@ export function fakeServices({ env = {}, counts = [0, 0], netopia = null, stripe
     emails: () => calls.filter((c) => c.url.startsWith('https://api.resend.com')).map((c) => c.body),
   };
 }
+
+/** Un JPEG mic (începe cu FF D8 FF, se termină cu FF D9), în base64, ca de la browser */
+export const tinyJpeg = (size = 400) => {
+  const bytes = new Uint8Array(size).fill(0x42);
+  bytes.set([0xff, 0xd8, 0xff, 0xe0], 0);
+  bytes.set([0xff, 0xd9], size - 2);
+  return Buffer.from(bytes).toString('base64');
+};
+
+export const photoOrder = () => {
+  const order = validOrder();
+  return { ...order, config: { ...order.config, toppings: ['drip', 'photo'] }, photoRights: true };
+};

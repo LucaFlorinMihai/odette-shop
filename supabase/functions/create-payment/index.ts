@@ -3,7 +3,9 @@
 //
 // Toate cererile sunt POST cu JSON (site-ul le trimite cu supabase.functions.invoke):
 //
-//   { action: 'create', order, language }
+//   { action: 'create', order, language, photo? }
+//     photo: doar cu poza comestibilă, JPEG în base64 (browserul îl micșorează); se verifică
+//     din nou aici și se salvează în bucket-ul privat cake-photos (vezi _shared/photo.ts).
 //     Validează comanda, recalculează totalul din prețurile din baza de date (niciodată
 //     din ce trimite browserul), o salvează în cake_orders cu status „pending” și pornește
 //     plata. → 200 { orderId, total, paymentUrl, mode }
@@ -30,7 +32,8 @@
 //   RESEND_API_KEY, ENQUIRY_TO, ENQUIRY_FROM   e-mailurile, ca la submit-enquiry
 // SUPABASE_URL și SUPABASE_SERVICE_ROLE_KEY sunt puse de Supabase.
 
-import { todayInRomania, quoteOrder, validateOrder } from '../_shared/order.ts'
+import { hasPhoto, photoMessage, todayInRomania, quoteOrder, validateOrder } from '../_shared/order.ts'
+import { PHOTO_MAX_BASE64, decodeJpeg, photoPath } from '../_shared/photo.ts'
 import {
   allowedOrigin,
   applyPayment,
@@ -40,6 +43,8 @@ import {
   getOrder,
   isOrderId,
   loadPrices,
+  photoStorage,
+  purgeOldPhotos,
   SITE_URL,
   type Deps,
   type OrderRow,
@@ -53,6 +58,8 @@ const ID_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // fără 0/O și 1/I, u�
 const MAX_PER_PHONE_HOUR = 5
 const MAX_PER_HOUR = 60
 const SHOP_PHONE = '0756 157 067'
+/** Corpul cererii: comanda (câțiva KB) plus, cel mult, poza în base64 */
+const MAX_BODY = 20000 + PHOTO_MAX_BASE64
 
 /** Id scurt și greu de ghicit, ex.: ODT-7KQ2M9XH */
 export function newOrderId(): string {
@@ -71,7 +78,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   let body: Record<string, unknown>
   try {
     const raw = await req.text()
-    if (raw.length > 20000) return reply(413, { error: 'too_large' })
+    if (raw.length > MAX_BODY) return reply(413, { error: 'too_large' })
     body = JSON.parse(raw)
     if (!body || typeof body !== 'object') throw new Error('not an object')
   } catch {
@@ -118,9 +125,16 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
 
     // Prețurile de acum, din baza de date; orice preț trimis de browser e ignorat
     const prices = await loadPrices(db)
-    const result = validateOrder(body.order, prices, todayInRomania(now), body.language === 'en' ? 'en' : 'ro')
+    const lang = body.language === 'en' ? 'en' : 'ro'
+    const result = validateOrder(body.order, prices, todayInRomania(now), lang)
     if (!result.ok) return reply(400, { error: 'invalid', errors: result.errors })
     const { order } = result
+
+    // Poza comestibilă: un JPEG întreg și mic, verificat după conținut. Fără topping, o ignorăm.
+    const photo = hasPhoto(order.config) ? decodeJpeg(body.photo) : null
+    if (hasPhoto(order.config) && !photo) {
+      return reply(400, { error: 'invalid', errors: { photo: photoMessage(body.photo ? 'photoInvalid' : 'photo', lang) } })
+    }
 
     // Limite, ca un robot să nu umple tabelul de comenzi
     const countSince = async (filter: string) => {
@@ -139,9 +153,20 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
       return reply(429, { error: 'too_many' })
     }
 
+    await purgeOldPhotos(deps, db, todayInRomania(now))
+
     const quote = quoteOrder(order, prices)
+    const id = newOrderId()
+    if (photo) {
+      const saved = await photoStorage(deps)(photoPath(id), {
+        method: 'POST',
+        headers: { 'Content-Type': 'image/jpeg', 'x-upsert': 'false' },
+        body: photo,
+      })
+      if (!saved.ok) throw new Error(`photo upload failed: HTTP ${saved.status} ${await saved.text()}`)
+    }
     const row: OrderRow = {
-      id: newOrderId(),
+      id,
       status: 'pending',
       language: body.language === 'en' ? 'en' : 'ro',
       customer_name: order.customer.name,
@@ -160,7 +185,13 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     }
     const saved = await db('cake_orders', {
       method: 'POST',
-      body: JSON.stringify({ ...row, config: order.config, emailed_at: undefined }),
+      // photo_path doar când există: comenzile fără poză merg și pe o bază fără coloana nouă
+      body: JSON.stringify({
+        ...row,
+        config: order.config,
+        emailed_at: undefined,
+        ...(photo ? { photo_path: photoPath(id) } : {}),
+      }),
     })
     if (!saved.ok) throw new Error(`insert failed: HTTP ${saved.status} ${await saved.text()}`)
 

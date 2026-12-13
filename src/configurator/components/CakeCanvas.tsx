@@ -227,6 +227,8 @@ const BACKGROUND_PHOTO = '/images/configurator/fundal-patiserie.jpg'
 interface CakeCanvasProps {
   config: CakeConfig
   onChange: (patch: Partial<CakeConfig>) => void
+  /** Poza comestibilă aleasă (object URL) */
+  photoUrl?: string | null
 }
 
 const pillBase =
@@ -234,7 +236,7 @@ const pillBase =
 const pillOff = 'border-line bg-white text-ink hover:border-royal hover:text-royal'
 const pillOn = 'border-royal bg-royal text-white hover:bg-royal-dark'
 
-export default function CakeCanvas({ config, onChange }: CakeCanvasProps) {
+export default function CakeCanvas({ config, onChange, photoUrl = null }: CakeCanvasProps) {
   const [mode, setMode] = useState<ViewMode>('overview')
   const [nonce, setNonce] = useState(0)
   const [replayNonce, setReplayNonce] = useState(0)
@@ -278,7 +280,7 @@ export default function CakeCanvas({ config, onChange }: CakeCanvasProps) {
         <StudioLights />
         <SceneEnvironment />
 
-        <CakeModel config={config} replayNonce={replayNonce} />
+        <CakeModel config={config} replayNonce={replayNonce} photoUrl={photoUrl} />
 
 
         <OrbitControls

@@ -13,7 +13,9 @@ import {
 } from '../../services/cakeOrderService'
 import {
   fulfillmentOptions,
+  hasPhoto,
   inscriptionMax,
+  photoMessage,
   NOTES_MAX,
   earliestOrderDate,
   quoteOrder,
@@ -23,12 +25,15 @@ import {
   type OrderRequest,
 } from '../lib/order'
 import { formatLei, formatRoDate, type CakeConfig } from '../types/cake'
+import { photoToBase64, type CakePhoto } from '../lib/photo'
 import { usePrices } from '../prices'
 import { useConfiguratorText, useLang } from '../i18n'
 
 interface CheckoutModalProps {
   open: boolean
   config: CakeConfig
+  /** Poza comestibilă aleasă în configurator (trimisă doar dacă tortul are decorul „Poză comestibilă”) */
+  photo?: CakePhoto | null
   onClose: () => void
   /** Rezultatul plății, când clientul revine de la pagina de plată (Netopia sau Stripe) */
   paymentReturn?: PaymentReturn | null
@@ -53,6 +58,7 @@ interface FormState {
   inscription: string
   notes: string
   acceptTerms: boolean
+  photoRights: boolean
 }
 
 const EMPTY_FORM: FormState = {
@@ -65,6 +71,7 @@ const EMPTY_FORM: FormState = {
   inscription: '',
   notes: '',
   acceptTerms: false,
+  photoRights: false,
 }
 
 const SITE = 'https://www.odette-confiserie.ro'
@@ -110,7 +117,7 @@ function parseIsoDate(iso: string): Date {
   return new Date(y, m - 1, d)
 }
 
-export default function CheckoutModal({ open, config, onClose, paymentReturn = null }: CheckoutModalProps) {
+export default function CheckoutModal({ open, config, photo = null, onClose, paymentReturn = null }: CheckoutModalProps) {
   const closeRef = useRef<HTMLButtonElement>(null)
   const uid = useId()
   const lang = useLang()
@@ -188,21 +195,27 @@ export default function CheckoutModal({ open, config, onClose, paymentReturn = n
     inscription: form.inscription,
     notes: form.notes,
     acceptTerms: form.acceptTerms,
+    photoRights: form.photoRights,
   })
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setServerError(null)
     const result = validateOrder(toRequest(), prices, new Date(), lang)
-    if (!result.ok) {
-      setErrors(result.errors)
-      const first = Object.keys(result.errors)[0]
+    // Poza nu face parte din comandă: o verificăm separat (fișierul e doar în browser)
+    const withPhoto = hasPhoto(config)
+    const missingPhoto = withPhoto && !photo
+    if (!result.ok || missingPhoto) {
+      const found: OrderErrors = result.ok ? {} : { ...result.errors }
+      if (missingPhoto) found.photo = photoMessage('photo', lang)
+      setErrors(found)
+      const first = Object.keys(found)[0]
       document.getElementById(fid(first))?.focus()
       return
     }
     setSubmitting(true)
     try {
-      const created = await createOrder(result.order, lang)
+      const created = await createOrder(result.order, lang, withPhoto && photo ? await photoToBase64(photo.blob) : undefined)
       setOrderId(created.orderId)
       setPlacedOrder(result.order)
       setMode(created.mode)
@@ -404,6 +417,33 @@ export default function CheckoutModal({ open, config, onClose, paymentReturn = n
                   className={`${inputClass(!!errors.notes)} resize-none`}
                 />
               </Field>
+
+              {hasPhoto(config) && (
+                <div>
+                  <p className="mb-2 text-sm font-semibold text-ink">{t.photoLabel}</p>
+                  <div className="flex items-start gap-3">
+                    {photo && (
+                      <img src={photo.url} alt="" className="h-14 w-14 shrink-0 rounded-lg object-cover ring-1 ring-line" />
+                    )}
+                    <label className="flex items-start gap-2.5 text-sm text-ink">
+                      <input
+                        id={fid('photo')}
+                        type="checkbox"
+                        checked={form.photoRights}
+                        onChange={(e) => {
+                          set('photoRights', e.target.checked)
+                          if (errors.photo && photo) setErrors((x) => ({ ...x, photo: undefined }))
+                        }}
+                        aria-invalid={!!errors.photo}
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-royal"
+                      />
+                      <span>{t.photoRights}</span>
+                    </label>
+                  </div>
+                  <p className="mt-1.5 text-xs text-slate2">{t.photoPrivacy}</p>
+                  {errors.photo && <p className="mt-1 text-xs font-medium text-crimson">{errors.photo}</p>}
+                </div>
+              )}
 
               <div>
                 <label className="flex items-start gap-2.5 text-sm text-ink">

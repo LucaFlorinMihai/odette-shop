@@ -8,12 +8,14 @@ import {
   Droplet,
   Droplets,
   Grape,
+  Image as ImageIcon,
   Info,
   Lock,
   PawPrint,
   Ribbon,
   RotateCcw,
   Sparkles,
+  Upload,
 } from 'lucide-react'
 import {
   FROSTING_COLOR_OPTIONS,
@@ -46,6 +48,7 @@ import {
 import { usePrices } from '../prices'
 import { flavorColors } from '../flavorColors'
 import { useConfiguratorText, useLang } from '../i18n'
+import { PhotoError, preparePhoto, type CakePhoto } from '../lib/photo'
 
 interface ConfiguratorPanelProps {
   config: CakeConfig
@@ -53,6 +56,9 @@ interface ConfiguratorPanelProps {
   onOpenSummary: () => void
   /** Readuce tortul la configurația inițială */
   onReset: () => void
+  /** Poza comestibilă aleasă (rămâne în browser până la comandă) */
+  photo: CakePhoto | null
+  onPhoto: (photo: CakePhoto) => void
 }
 
 const STEPS = [1, 2, 3, 4, 5] as const
@@ -363,13 +369,21 @@ const TOPPING_ICONS: Record<ToppingId, typeof Droplets> = {
   ladyfingers: Ribbon,
   caramelDrip: Droplet,
   figurine: PawPrint,
+  photo: ImageIcon,
 }
 
 // ---------------------------------------------------------------------------
 // Panou
 // ---------------------------------------------------------------------------
 
-export default function ConfiguratorPanel({ config, onChange, onOpenSummary, onReset }: ConfiguratorPanelProps) {
+export default function ConfiguratorPanel({
+  config,
+  onChange,
+  onOpenSummary,
+  onReset,
+  photo,
+  onPhoto,
+}: ConfiguratorPanelProps) {
   const allowMultiTier = multiTierAllowed(config.shape)
   const colorDisabled = config.frostingStyle === 'naked'
   const prices = usePrices()
@@ -423,9 +437,30 @@ export default function ConfiguratorPanel({ config, onChange, onOpenSummary, onR
     setDeliveryLabel(getEarliestDeliveryLabel(new Date(), lang))
   }, [lang])
 
+  // Poza comestibilă: input-ul de fișier e mereu în pagină, ca bifarea decorului să-l poată deschide
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const [photoError, setPhotoError] = useState<string | null>(null)
+  const choosePhoto = () => fileRef.current?.click()
+  const onFile = async (file: File | undefined) => {
+    if (!file) return
+    setPhotoBusy(true)
+    setPhotoError(null)
+    try {
+      onPhoto(await preparePhoto(file))
+    } catch (err) {
+      setPhotoError(err instanceof PhotoError && err.problem === 'tooLarge' ? t.photoTooLarge : t.photoUnreadable)
+    } finally {
+      setPhotoBusy(false)
+    }
+  }
+
   const toggleTopping = (id: ToppingId) => {
-    const next = config.toppings.includes(id) ? config.toppings.filter((t) => t !== id) : [...config.toppings, id]
+    const adding = !config.toppings.includes(id)
+    const next = adding ? [...config.toppings, id] : config.toppings.filter((t) => t !== id)
     onChange({ toppings: next })
+    // Prima bifare a pozei deschide direct alegerea fișierului (în același clic)
+    if (id === 'photo' && adding && !photo) choosePhoto()
   }
 
   return (
@@ -654,6 +689,49 @@ export default function ConfiguratorPanel({ config, onChange, onOpenSummary, onR
             )
           })}
         </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          className="hidden"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={(e) => {
+            void onFile(e.target.files?.[0])
+            e.target.value = ''
+          }}
+        />
+        {config.toppings.includes('photo') && (
+          <div className="mt-4 rounded-2xl border border-[#1D3587]/20 bg-[#F7F9FF] p-4">
+            <div className="flex items-center gap-4">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white ring-1 ring-slate-200">
+                {photo ? (
+                  <img src={photo.url} alt={t.photoPreview} className="h-full w-full object-cover" />
+                ) : (
+                  <ImageIcon size={22} className="text-slate-300" aria-hidden="true" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-[#111827]">{t.photoTitle}</p>
+                <button
+                  type="button"
+                  onClick={choosePhoto}
+                  disabled={photoBusy}
+                  className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-[#1D3587] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#142663] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D3587] focus-visible:ring-offset-2 disabled:opacity-60"
+                >
+                  <Upload size={14} aria-hidden="true" />
+                  {photoBusy ? t.photoWorking : photo ? t.photoChange : t.photoChoose}
+                </button>
+              </div>
+            </div>
+            {photoError && (
+              <p role="alert" className="mt-2 text-xs font-medium text-crimson">
+                {photoError}
+              </p>
+            )}
+            <p className="mt-2 text-xs leading-snug text-slate2">{config.tiers > 1 ? t.photoTiered : t.photoHint}</p>
+          </div>
+        )}
       </StepCard>
 
       {/* La final: prețul și rezumatul într-un singur buton (bonul complet e în rezumat) */}

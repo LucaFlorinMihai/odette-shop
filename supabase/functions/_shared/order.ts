@@ -90,9 +90,21 @@ export interface OrderRequest {
   inscription: string
   notes: string
   acceptTerms: boolean
+  /** Doar cu poza comestibilă: clientul confirmă că are dreptul să folosească poza */
+  photoRights?: boolean
 }
 
-export type OrderField = 'name' | 'phone' | 'email' | 'address' | 'date' | 'inscription' | 'notes' | 'acceptTerms' | 'config'
+export type OrderField =
+  | 'name'
+  | 'phone'
+  | 'email'
+  | 'address'
+  | 'date'
+  | 'inscription'
+  | 'notes'
+  | 'acceptTerms'
+  | 'photo'
+  | 'config'
 export type OrderErrors = Partial<Record<OrderField, string>>
 
 export type ValidationResult = { ok: true; order: OrderRequest } | { ok: false; errors: OrderErrors }
@@ -136,6 +148,9 @@ const MESSAGES = {
     dateEarly: 'Data aleasă este prea devreme pentru un tort personalizat.',
     notes: `Observațiile pot avea cel mult ${NOTES_MAX} de caractere.`,
     acceptTerms: 'Trebuie să accepți termenii și politica de confidențialitate.',
+    photo: 'Alege poza pentru tort.',
+    photoInvalid: 'Poza nu a putut fi citită. Încearcă altă poză (JPEG, PNG sau WebP).',
+    photoRights: 'Confirmă că ai dreptul să folosești această poză.',
   },
   en: {
     config: 'The cake configuration is not valid.',
@@ -148,7 +163,20 @@ const MESSAGES = {
     dateEarly: 'The chosen date is too soon for a custom cake.',
     notes: `The notes can have at most ${NOTES_MAX} characters.`,
     acceptTerms: 'You need to accept the terms and the privacy policy.',
+    photo: 'Choose the photo for the cake.',
+    photoInvalid: 'The photo could not be read. Please try another one (JPEG, PNG or WebP).',
+    photoRights: 'Please confirm that you have the right to use this photo.',
   },
+}
+
+/** Mesajele pentru poza comestibilă: lipsește („photo”) sau nu e o imagine bună („photoInvalid”). */
+export function photoMessage(key: 'photo' | 'photoInvalid', lang: Lang = 'ro'): string {
+  return MESSAGES[lang][key]
+}
+
+/** Comanda are poză comestibilă (fișierul se trimite separat de comandă). */
+export function hasPhoto(config: Pick<CakeConfig, 'toppings'>): boolean {
+  return config.toppings.includes('photo')
 }
 
 /**
@@ -204,6 +232,9 @@ export function validateOrder(
 
   if (o.acceptTerms !== true) errors.acceptTerms = m.acceptTerms
 
+  const photo = config !== null && hasPhoto(config)
+  if (photo && o.photoRights !== true) errors.photo = m.photoRights
+
   if (Object.keys(errors).length > 0 || !config) return { ok: false, errors }
 
   return {
@@ -217,6 +248,7 @@ export function validateOrder(
       inscription,
       notes,
       acceptTerms: true,
+      ...(photo ? { photoRights: true } : {}),
     },
   }
 }

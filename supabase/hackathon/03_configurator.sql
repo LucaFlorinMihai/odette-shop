@@ -16,6 +16,10 @@
 --                          Adminul le vede în Table Editor sau logat pe site.
 --   * cake_payment_events  fiecare notificare primită de la procesatorul de plăți, păstrată
 --                          ca atare (pentru verificări și reclamații). Tot doar admin.
+--   * cake-photos          bucket PRIVAT de Storage pentru pozele comestibile. Fără nicio
+--                          politică: nimeni nu le citește sau încarcă din browser; le scrie și
+--                          le citește doar funcția de plată (service role). Se șterg singure
+--                          la 30 de zile după data tortului (tot funcția de plată).
 --
 -- PREȚURILE SUPLIMENTELOR SUNT PROVIZORII, inventate pentru hackathon: de confirmat cu
 -- Odette. Excepții, luate din oferta lor de evenimente: figurina personalizată (200 lei)
@@ -104,6 +108,7 @@ insert into public.cake_option_prices (category, option_id, price) values
   ('topping', 'ladyfingers', 50),
   ('topping', 'caramelDrip', 35),
   ('topping', 'figurine', 200),
+  ('topping', 'photo', 50),
   ('delivery', 'free_over', 250),
   ('delivery', 'cluj', 15),
   ('delivery', 'outside', 25)
@@ -149,6 +154,9 @@ create table if not exists public.cake_orders (
   constraint cake_orders_language_check check (language = any (array['ro', 'en'])),
   constraint cake_orders_total_check check (total_lei > 0)
 );
+-- Poza comestibilă: calea în bucket-ul cake-photos (null = fără poză sau deja ștearsă)
+alter table public.cake_orders add column if not exists photo_path text;
+
 create index if not exists cake_orders_status_pickup_date_idx on public.cake_orders using btree (status, pickup_date);
 create index if not exists cake_orders_created_at_idx on public.cake_orders using btree (created_at desc);
 comment on table public.cake_orders is 'Comenzile din configuratorul de tort; scrise doar de funcția de plată (service role)';
@@ -207,6 +215,20 @@ grant all on table public.cake_option_prices to authenticated, service_role;
 revoke all on table public.cake_orders, public.cake_payment_events from anon;
 grant all on table public.cake_orders, public.cake_payment_events to authenticated, service_role;
 grant usage, select on sequence public.cake_payment_events_id_seq to authenticated, service_role;
+
+
+-- ---------------------------------------------------------------------------------------
+-- Pozele comestibile (Storage)
+-- ---------------------------------------------------------------------------------------
+-- Bucket privat, doar JPEG (browserul micșorează și convertește poza), cel mult 1,6 MB.
+-- Nu adăugați politici pe storage.objects pentru el: pozele sunt date personale.
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('cake-photos', 'cake-photos', false, 1600000, array['image/jpeg'])
+on conflict (id) do update
+  set public = false,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
 
 commit;
 

@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { handle, newOrderId } from '../../supabase/functions/create-payment/index.ts';
 import { quoteOrder, validateOrder } from '../../supabase/functions/_shared/order.ts';
 import { seedPrices } from '../configurator/test/seedPrices.ts';
-import { NOW, fakeServices, validOrder } from './paymentFakes.js';
+import { NOW, fakeServices, photoOrder, tinyJpeg, validOrder } from './paymentFakes.js';
+import { PHOTO_MAX_BYTES, bytesToBase64, decodeJpeg } from '../../supabase/functions/_shared/photo.ts';
 
 const send = (deps, body, { method = 'POST', origin = 'http://localhost:3000' } = {}) =>
   handle(
@@ -174,5 +175,85 @@ describe('create-payment', () => {
     expect(res.status).toBe(502);
     expect((await res.json()).message).toContain('0756 157 067');
     expect([...db.orders.values()][0].status).toBe('failed');
+  });
+});
+
+describe('create-payment: edible photo', () => {
+  it('checks the photo by its content: a whole, small JPEG only', () => {
+    expect(decodeJpeg(tinyJpeg())).toHaveLength(400);
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, ...new Array(300).fill(1)]).toString('base64');
+    expect(decodeJpeg(png)).toBeNull();
+    // Cut short (no FF D9 at the end)
+    expect(decodeJpeg(Buffer.from(Buffer.from(tinyJpeg(), 'base64').subarray(0, 300)).toString('base64'))).toBeNull();
+    expect(decodeJpeg(tinyJpeg(PHOTO_MAX_BYTES + 3))).toBeNull();
+    expect(decodeJpeg('not base64!')).toBeNull();
+    expect(decodeJpeg(42)).toBeNull();
+    const bytes = decodeJpeg(tinyJpeg());
+    expect(bytesToBase64(bytes)).toBe(tinyJpeg());
+  });
+
+  it('saves the photo in the private bucket, next to the order', async () => {
+    const { deps, db, calls } = fakeServices();
+    const res = await send(deps, { action: 'create', order: photoOrder(), photo: tinyJpeg() });
+    expect(res.status).toBe(200);
+    const { orderId, total } = await res.json();
+    expect(total).toBe(expectedTotal() + 50);
+    expect(db.orders.get(orderId).photo_path).toBe(`${orderId}.jpg`);
+    expect(db.photos.get(`${orderId}.jpg`)).toEqual(new Uint8Array(Buffer.from(tinyJpeg(), 'base64')));
+    const upload = calls.find((c) => c.url.includes('/storage/v1/object/cake-photos/') && c.method === 'POST');
+    expect(upload.headers).toMatchObject({ 'Content-Type': 'image/jpeg', Authorization: 'Bearer service' });
+  });
+
+  it('refuses a photo cake without a photo, or with something that is not a JPEG', async () => {
+    const { deps, db } = fakeServices();
+    const missing = await send(deps, { action: 'create', order: photoOrder() });
+    expect(missing.status).toBe(400);
+    expect((await missing.json()).errors).toEqual({ photo: 'Alege poza pentru tort.' });
+
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, ...new Array(300).fill(1)]).toString('base64');
+    const bad = await send(deps, { action: 'create', order: photoOrder(), photo: png, language: 'en' });
+    expect((await bad.json()).errors.photo).toMatch(/could not be read/);
+
+    const noRights = await send(deps, { action: 'create', order: { ...photoOrder(), photoRights: false }, photo: tinyJpeg() });
+    expect((await noRights.json()).errors.photo).toBe('Confirmă că ai dreptul să folosești această poză.');
+    expect(db.orders.size).toBe(0);
+    expect(db.photos.size).toBe(0);
+  });
+
+  it('ignores a photo sent for a cake without the edible photo', async () => {
+    const { deps, db } = fakeServices();
+    const { orderId } = await (await send(deps, { action: 'create', order: validOrder(), photo: tinyJpeg() })).json();
+    expect(db.orders.get(orderId)).not.toHaveProperty('photo_path');
+    expect(db.photos.size).toBe(0);
+  });
+
+  it('refuses a request far larger than a photo', async () => {
+    const { deps } = fakeServices();
+    const res = await send(deps, { action: 'create', order: photoOrder(), photo: 'A'.repeat(2_300_000) });
+    expect(res.status).toBe(413);
+  });
+
+  it('attaches the photo to the shop email only', async () => {
+    const { deps, emails } = fakeServices();
+    const { orderId } = await (await send(deps, { action: 'create', order: photoOrder(), photo: tinyJpeg() })).json();
+    await send(deps, { action: 'test-payment', orderId, result: 'paid' });
+    const [shop, customer] = emails();
+    expect(shop.attachments).toEqual([{ filename: `${orderId}.jpg`, content: tinyJpeg() }]);
+    expect(shop.text).toContain(`Poză comestibilă: atașată la acest e-mail (și în Supabase → Storage → cake-photos/${orderId}.jpg).`);
+    expect(customer.attachments).toBeUndefined();
+  });
+
+  it('deletes photos 30 days after the cake date, when a new order comes in', async () => {
+    const { deps, db } = fakeServices();
+    db.orders.set('ODT-OLD22222', { id: 'ODT-OLD22222', pickup_date: '2026-11-11', photo_path: 'ODT-OLD22222.jpg' });
+    db.orders.set('ODT-NEW33333', { id: 'ODT-NEW33333', pickup_date: '2026-11-12', photo_path: 'ODT-NEW33333.jpg' });
+    db.photos.set('ODT-OLD22222.jpg', new Uint8Array([1]));
+    db.photos.set('ODT-NEW33333.jpg', new Uint8Array([1]));
+    // Today (NOW) is 12 December 2026: the cut-off is 12 November
+    await send(deps, { action: 'create', order: validOrder() });
+    expect(db.photos.has('ODT-OLD22222.jpg')).toBe(false);
+    expect(db.orders.get('ODT-OLD22222').photo_path).toBeNull();
+    expect(db.photos.has('ODT-NEW33333.jpg')).toBe(true);
+    expect(db.orders.get('ODT-NEW33333').photo_path).toBe('ODT-NEW33333.jpg');
   });
 });

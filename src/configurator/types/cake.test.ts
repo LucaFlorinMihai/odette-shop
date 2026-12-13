@@ -203,4 +203,16 @@ describe('parseCakeConfig', () => {
     expect(PRICES.topping.figurine).toBe(200)
     expect(calculatePrice(cfg({ toppings: [...all] }), PRICES).total).toBe(calculatePrice(cfg(), PRICES).total + extra)
   })
+
+  it('poza comestibilă și figurina nu stau împreună: rămâne cea aleasă ultima', () => {
+    expect(cfg({ toppings: ['figurine', 'cherries', 'photo'] }).toppings).toEqual(['cherries', 'photo'])
+    expect(cfg({ toppings: ['photo', 'figurine'] }).toppings).toEqual(['figurine'])
+    // Cu glazurile, fiecare regulă își vede de grupul ei
+    expect(cfg({ toppings: ['drip', 'photo', 'caramelDrip', 'macarons'] }).toppings).toEqual(['photo', 'caramelDrip', 'macarons'])
+  })
+
+  it('poza comestibilă are preț (provizoriu, 50 lei)', () => {
+    expect(PRICES.topping.photo).toBe(50)
+    expect(calculatePrice(cfg({ toppings: ['photo'] }), PRICES).total).toBe(calculatePrice(cfg(), PRICES).total + 50)
+  })
 })

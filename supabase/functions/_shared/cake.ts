@@ -30,6 +30,7 @@ export type ToppingId =
   | 'ladyfingers'
   | 'caramelDrip'
   | 'figurine'
+  | 'photo'
 
 export interface CakeConfig {
   shape: CakeShape
@@ -267,10 +268,23 @@ export const TOPPING_OPTIONS: Option<ToppingId>[] = [
     labelEn: 'Personalised figurine',
     descriptionEn: 'A 3D-printed, hand-painted model from your photo (e.g. your pet); we agree the details by phone',
   },
+  {
+    id: 'photo',
+    label: 'Poză comestibilă',
+    description: 'Poza ta tipărită pe o foaie de zahăr, deasupra tortului',
+    labelEn: 'Edible photo',
+    descriptionEn: 'Your photo printed on a sugar sheet, on top of the cake',
+  },
 ]
 
 /** Glazurile prelinse: un tort are cel mult una, cea aleasă ultima. */
 export const DRIP_TOPPINGS: readonly ToppingId[] = ['drip', 'caramelDrip']
+
+/** Poza și figurina stau amândouă în centrul tortului: un tort are cel mult una, cea aleasă ultima. */
+export const CENTER_TOPPINGS: readonly ToppingId[] = ['figurine', 'photo']
+
+/** Toppingurile care se exclud între ele: din fiecare grup rămâne doar ultimul ales. */
+const EXCLUSIVE_TOPPINGS: readonly (readonly ToppingId[])[] = [DRIP_TOPPINGS, CENTER_TOPPINGS]
 
 /** Glazura prelinsă a tortului (ciocolată sau caramel), dacă are una. */
 export function dripTopping(toppings: readonly ToppingId[]): ToppingId | null {
@@ -368,10 +382,12 @@ export function normalizeConfig(config: CakeConfig): CakeConfig {
   if (!multiTierAllowed(next.shape) && next.tiers !== 1) {
     next = { ...next, tiers: 1 }
   }
-  const drips = next.toppings.filter((t) => DRIP_TOPPINGS.includes(t))
-  if (drips.length > 1) {
-    const keep = drips[drips.length - 1]
-    next = { ...next, toppings: next.toppings.filter((t) => !DRIP_TOPPINGS.includes(t) || t === keep) }
+  for (const group of EXCLUSIVE_TOPPINGS) {
+    const chosen = next.toppings.filter((t) => group.includes(t))
+    if (chosen.length > 1) {
+      const keep = chosen[chosen.length - 1]
+      next = { ...next, toppings: next.toppings.filter((t) => !group.includes(t) || t === keep) }
+    }
   }
   return next
 }

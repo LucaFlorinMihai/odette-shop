@@ -12,7 +12,7 @@
 // ---------------------------------------------------------------------------
 
 import { supabase } from '../config/supabaseClient'
-import type { OrderErrors, OrderRequest } from '../configurator/lib/order'
+import { photoMessage, type OrderErrors, type OrderRequest } from '../configurator/lib/order'
 
 const FUNCTION = 'create-payment'
 
@@ -46,10 +46,16 @@ async function call(body: Record<string, unknown>): Promise<{ status: number; da
   throw error
 }
 
-export async function createOrder(order: OrderRequest, language: 'ro' | 'en' = 'ro'): Promise<CreateOrderResult> {
-  const { status, data } = await call({ action: 'create', order, language })
+/** photo: doar cu poza comestibilă, JPEG-ul în base64 (src/configurator/lib/photo.ts) */
+export async function createOrder(
+  order: OrderRequest,
+  language: 'ro' | 'en' = 'ro',
+  photo?: string,
+): Promise<CreateOrderResult> {
+  const { status, data } = await call({ action: 'create', order, language, ...(photo ? { photo } : {}) })
   if (status === 200) return data as CreateOrderResult
   if (status === 400) throw new OrderValidationError(data.errors ?? {})
+  if (status === 413) throw new OrderValidationError({ photo: photoMessage('photoInvalid', language) })
   if (status === 429) throw new TooManyOrdersError()
   // 404: funcția nu e publicată încă în proiectul Supabase
   if (status === 503 || status === 404) throw new PaymentsOffError()
