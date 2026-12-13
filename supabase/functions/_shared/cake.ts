@@ -74,6 +74,11 @@ export interface SizeOption extends Option<CakeSize> {
   servingsMax: number
   /** Raza în unități 3D pentru nivelul de jos */
   radius: number
+  /**
+   * Câte caractere încap în mesajul scris pe tort. Literele au cam aceeași mărime pe orice
+   * tort, deci contează locul de deasupra. Provizoriu: de confirmat cu cofetăria.
+   */
+  inscriptionMax: number
 }
 
 /** O aromă = un tort din catalog, vândut la kg. */
@@ -130,6 +135,7 @@ export const SIZE_OPTIONS: SizeOption[] = [
     servingsMin: 10,
     servingsMax: 12,
     radius: 0.9,
+    inscriptionMax: 25,
   },
   {
     id: 'medium',
@@ -143,6 +149,7 @@ export const SIZE_OPTIONS: SizeOption[] = [
     servingsMin: 16,
     servingsMax: 20,
     radius: 1.1,
+    inscriptionMax: 35,
   },
   {
     id: 'large',
@@ -156,6 +163,7 @@ export const SIZE_OPTIONS: SizeOption[] = [
     servingsMin: 25,
     servingsMax: 30,
     radius: 1.3,
+    inscriptionMax: 45,
   },
 ]
 

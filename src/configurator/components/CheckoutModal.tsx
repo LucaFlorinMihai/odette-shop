@@ -13,7 +13,7 @@ import {
 } from '../../services/cakeOrderService'
 import {
   fulfillmentOptions,
-  INSCRIPTION_MAX,
+  inscriptionMax,
   NOTES_MAX,
   earliestOrderDate,
   quoteOrder,
@@ -168,6 +168,8 @@ export default function CheckoutModal({ open, config, onClose, paymentReturn = n
   const minDate = useMemo(() => earliestOrderDate(), [])
   const prices = usePrices()
   const quote = quoteOrder({ config, fulfillment: form.fulfillment }, prices)
+  // Mesajul pe tort: 25 / 35 / 45 de caractere, după dimensiunea tortului
+  const maxInscription = inscriptionMax(config)
   const needsAddress = form.fulfillment !== 'pickup'
 
   if (!open) return null
@@ -379,11 +381,11 @@ export default function CheckoutModal({ open, config, onClose, paymentReturn = n
                 id={fid('inscription')}
                 label={t.inscription}
                 error={errors.inscription}
-                hint={`${form.inscription.length}/${INSCRIPTION_MAX} ${t.characters}`}
+                hint={`${form.inscription.length}/${maxInscription} ${t.characters}`}
               >
                 <input
                   id={fid('inscription')}
-                  maxLength={INSCRIPTION_MAX}
+                  maxLength={maxInscription}
                   placeholder={t.inscriptionPlaceholder}
                   value={form.inscription}
                   onChange={(e) => set('inscription', e.target.value)}

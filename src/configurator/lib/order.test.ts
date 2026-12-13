@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { seedPrices } from '../test/seedPrices'
 import { defaultConfig } from '../types/cake'
-import { deliveryFee, quoteOrder, toIsoDate, validateOrder } from './order'
+import { deliveryFee, inscriptionMax, quoteOrder, toIsoDate, validateOrder } from './order'
 
 const PRICES = seedPrices()
 const TODAY = new Date(2026, 11, 12) // 12 dec. 2026
@@ -55,6 +55,31 @@ describe('validateOrder', () => {
     const r = validateOrder({ ...validInput(), config: { ...CONFIG, flavor: 'tort-dobos' } }, PRICES, TODAY)
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.errors.config).toMatch(/nu mai este disponibil/)
+  })
+
+  it('mesajul pe tort are limita dimensiunii: 25 / 35 / 45 de caractere', () => {
+    expect([inscriptionMax({ size: 'small' }), inscriptionMax({ size: 'medium' }), inscriptionMax({ size: 'large' })]).toEqual([
+      25, 35, 45,
+    ])
+    const text = (n: number) => 'x'.repeat(n)
+    const order = (size: 'small' | 'medium' | 'large', n: number) =>
+      validateOrder({ ...validInput(), config: { ...CONFIG, size }, inscription: text(n) }, PRICES, TODAY)
+    expect(order('small', 25).ok).toBe(true)
+    expect(order('large', 45).ok).toBe(true)
+    const tooLong = order('small', 26)
+    expect(tooLong.ok).toBe(false)
+    if (!tooLong.ok) {
+      expect(tooLong.errors.inscription).toBe('Pentru tortul mic, mesajul poate avea cel mult 25 de caractere.')
+    }
+    const en = validateOrder({ ...validInput(), config: { ...CONFIG, size: 'medium' }, inscription: text(36) }, PRICES, TODAY, 'en')
+    if (!en.ok) expect(en.errors.inscription).toBe('On a medium cake, the message can have at most 35 characters.')
+    expect(en.ok).toBe(false)
+  })
+
+  it('fără tort valid, mesajul pe tort are limita cea mai mare', () => {
+    const r = validateOrder({ ...validInput(), config: null, inscription: 'x'.repeat(46) }, PRICES, TODAY)
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.errors.inscription).toBe('Mesajul poate avea cel mult 45 de caractere.')
   })
 
   it('mesajele de eroare pot fi în engleză', () => {

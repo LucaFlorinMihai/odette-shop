@@ -6,9 +6,11 @@
 // ---------------------------------------------------------------------------
 
 import {
+  SIZE_OPTIONS,
   cakeNote,
   calculatePrice,
   getEarliestDeliveryDate,
+  getSizeOption,
   needsQuote,
   parseCakeConfig,
   type CakeConfig,
@@ -45,7 +47,29 @@ export function fulfillmentOptions(prices: PriceTable, lang: Lang = 'ro'): Fulfi
   ]
 }
 
-export const INSCRIPTION_MAX = 40
+/** Câte caractere poate avea mesajul scris pe tort: depinde de dimensiune (SIZE_OPTIONS). */
+export function inscriptionMax(config: Pick<CakeConfig, 'size'>): number {
+  return getSizeOption(config.size).inscriptionMax
+}
+
+/** Limita cea mai mare, pentru o comandă fără configurație validă */
+const INSCRIPTION_MAX_ANY = Math.max(...SIZE_OPTIONS.map((s) => s.inscriptionMax))
+
+/** „Pentru tortul mic, …” / „On a small cake, …”; fără tort valid, doar limita. */
+function inscriptionError(config: CakeConfig | null, lang: Lang): string {
+  const max = config ? inscriptionMax(config) : INSCRIPTION_MAX_ANY
+  if (lang === 'en') {
+    const size = config ? getSizeOption(config.size).labelEn?.toLowerCase() : null
+    return size
+      ? `On a ${size} cake, the message can have at most ${max} characters.`
+      : `The message can have at most ${max} characters.`
+  }
+  const size = config ? getSizeOption(config.size).label.toLowerCase() : null
+  return size
+    ? `Pentru tortul ${size}, mesajul poate avea cel mult ${max} de caractere.`
+    : `Mesajul poate avea cel mult ${max} de caractere.`
+}
+
 export const NOTES_MAX = 500
 
 export interface CustomerDetails {
@@ -110,7 +134,6 @@ const MESSAGES = {
     address: 'Introdu adresa completă de livrare.',
     date: 'Alege data dorită.',
     dateEarly: 'Data aleasă este prea devreme pentru un tort personalizat.',
-    inscription: `Mesajul poate avea cel mult ${INSCRIPTION_MAX} de caractere.`,
     notes: `Observațiile pot avea cel mult ${NOTES_MAX} de caractere.`,
     acceptTerms: 'Trebuie să accepți termenii și politica de confidențialitate.',
   },
@@ -123,7 +146,6 @@ const MESSAGES = {
     address: 'Enter the full delivery address.',
     date: 'Choose the date you want.',
     dateEarly: 'The chosen date is too soon for a custom cake.',
-    inscription: `The message can have at most ${INSCRIPTION_MAX} characters.`,
     notes: `The notes can have at most ${NOTES_MAX} characters.`,
     acceptTerms: 'You need to accept the terms and the privacy policy.',
   },
@@ -173,7 +195,9 @@ export function validateOrder(
   else if (date < earliest) errors.date = m.dateEarly
 
   const inscription = str(o.inscription)
-  if (inscription.length > INSCRIPTION_MAX) errors.inscription = m.inscription
+  if (inscription.length > (config ? inscriptionMax(config) : INSCRIPTION_MAX_ANY)) {
+    errors.inscription = inscriptionError(config, lang)
+  }
 
   const notes = str(o.notes)
   if (notes.length > NOTES_MAX) errors.notes = m.notes
