@@ -235,6 +235,17 @@ function wedgeArc(poly: V2[], cut: CutWedge): V2[] {
  * Contur solid: corpul tortului cu pana lipsă (capetele penei se unesc în (0, 0)) sau felia
  * complementară (pana însăși). Cele două conturi folosesc exact aceleași muchii de tăiere.
  */
+/** Câte puncte are fiecare muchie de tăiere: straturile se pot ondula de-a lungul ei */
+const CUT_STEPS = 28
+
+/** Puncte intermediare pe muchia de tăiere (fără capete) */
+function cutPoints(s: THREE.Shape, x0: number, y0: number, x1: number, y1: number) {
+  for (let k = 1; k < CUT_STEPS; k++) {
+    const t = k / CUT_STEPS
+    s.lineTo(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)
+  }
+}
+
 function wedgeShape(shape: CakeShape, r: number, cut: CutWedge, part: Part): THREE.Shape {
   const th1 = cut.center - cut.width / 2
   const th2 = cut.center + cut.width / 2
@@ -243,23 +254,29 @@ function wedgeShape(shape: CakeShape, r: number, cut: CutWedge, part: Part): THR
   if (part === 'slice') {
     s.moveTo(0, 0)
     if (shape === 'round') {
+      cutPoints(s, 0, 0, r * Math.cos(th1), r * Math.sin(th1))
       s.absarc(0, 0, r, th1, th2, false)
+      cutPoints(s, r * Math.cos(th2), r * Math.sin(th2), 0, 0)
       s.lineTo(0, 0)
       return s
     }
     const poly = densePoints(shape, r)
     const h1 = rayHit(poly, th1)
     const h2 = rayHit(poly, th2)
+    cutPoints(s, 0, 0, h1.x, h1.y)
     s.lineTo(h1.x, h1.y)
     for (const p of wedgeArc(poly, cut)) s.lineTo(p.x, p.y)
     s.lineTo(h2.x, h2.y)
+    cutPoints(s, h2.x, h2.y, 0, 0)
     s.lineTo(0, 0)
     return s
   }
 
   if (shape === 'round') {
     s.moveTo(0, 0)
+    cutPoints(s, 0, 0, r * Math.cos(th2), r * Math.sin(th2))
     s.absarc(0, 0, r, th2, th1 + TAU, false)
+    cutPoints(s, r * Math.cos(th1), r * Math.sin(th1), 0, 0)
     s.lineTo(0, 0)
     return s
   }
@@ -267,9 +284,11 @@ function wedgeShape(shape: CakeShape, r: number, cut: CutWedge, part: Part): THR
   const h2 = rayHit(poly, th2)
   const h1 = rayHit(poly, th1)
   s.moveTo(0, 0)
+  cutPoints(s, 0, 0, h2.x, h2.y)
   s.lineTo(h2.x, h2.y)
   for (const p of keptArc(poly, cut)) s.lineTo(p.x, p.y)
   s.lineTo(h1.x, h1.y)
+  cutPoints(s, h1.x, h1.y, 0, 0)
   s.lineTo(0, 0)
   return s
 }
@@ -348,6 +367,44 @@ function applyWobble(geometry: THREE.BufferGeometry, r: number, wobble: Wobble) 
   geometry.computeBoundingSphere()
 }
 
+/**
+ * Granițele dintre straturi nu sunt drepte: urcă și coboară puțin, ca la un tort adevărat.
+ * Fiecare graniță (numerotată de jos în sus) are ondularea ei, care depinde doar de (x, z):
+ * stratul de dedesubt și cel de deasupra se potrivesc exact, la fel corpul și felia.
+ */
+export interface LayerWave {
+  /** Granița de jos a stratului (null = dreaptă, ex.: baza tortului) */
+  below: number | null
+  /** Granița de sus (null = dreaptă, ex.: sub capacul de cremă) */
+  above: number | null
+  seed: number
+  amp: number
+}
+
+function boundaryOffset(x: number, z: number, boundary: number, seed: number, amp: number): number {
+  const p = (k: number) => (((seed * 31 + boundary * 17 + k * 7) * 0.6180339) % 1) * TAU
+  return (
+    amp *
+    (0.5 * Math.sin(x * 7.3 + z * 3.1 + p(1)) +
+      0.32 * Math.sin(-x * 4.1 + z * 11.7 + p(2)) +
+      0.18 * Math.sin(x * 21.3 + z * 17.9 + p(3)))
+  )
+}
+
+function applyLayerWave(geometry: THREE.BufferGeometry, height: number, wave: LayerWave) {
+  const pos = geometry.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
+    const z = pos.getZ(i)
+    const t = THREE.MathUtils.clamp(pos.getY(i) / height, 0, 1)
+    const below = wave.below === null ? 0 : boundaryOffset(x, z, wave.below, wave.seed, wave.amp)
+    const above = wave.above === null ? 0 : boundaryOffset(x, z, wave.above, wave.seed, wave.amp)
+    pos.setY(i, pos.getY(i) + (1 - t) * below + t * above)
+  }
+  pos.needsUpdate = true
+  geometry.computeBoundingSphere()
+}
+
 /** Geometrie de strat cu baza la y = 0 și vârful la y = height (ExtrudeGeometry cu margini rotunjite fin). */
 function createSlabGeometry(
   shape: CakeShape,
@@ -357,6 +414,7 @@ function createSlabGeometry(
   part: Part,
   innerRadius: number | null,
   wobble: Wobble | null = null,
+  wave: LayerWave | null = null,
 ): THREE.BufferGeometry {
   const cut = CUT_WEDGES[shape]
   const ro = r - bevel
@@ -379,6 +437,7 @@ function createSlabGeometry(
   const smooth = toCreasedNormals(extruded, Math.PI / 4)
   extruded.dispose()
   if (wobble) applyWobble(smooth, r, wobble)
+  if (wave) applyLayerWave(smooth, height, wave)
   return smooth
 }
 
@@ -509,23 +568,27 @@ function getSpongeTextures(hex: string): SpongeTextures {
     })
   }
 
-  // Pori celulari
-  for (let i = 0; i < 520; i++) {
+  // Pori celulari: foarte mulți și mărunți, câțiva mai mari, în nuanța blatului
+  // (umbra unui por e tot culoarea blatului, mai închisă: nu gri)
+  const poreShade = shade(hex, -0.2)
+  for (let i = 0; i < 1500; i++) {
     const x = rand() * S
     const y = rand() * S
-    const rx = 1.5 + Math.pow(rand(), 2) * 6
+    const rx = 0.8 + Math.pow(rand(), 2.4) * 4.6
     const ry = rx * (0.55 + rand() * 0.45)
     const rot = rand() * Math.PI
-    const dark = 0.22 + rand() * 0.25
+    const alpha = 0.45 + rand() * 0.4
     drawWrapped(S, S, (dx, dy) => {
-      ctx.fillStyle = 'rgba(255,255,255,0.10)'
+      ctx.fillStyle = 'rgba(255,255,255,0.12)'
       ctx.beginPath()
-      ctx.ellipse(x + dx + 0.8, y + dy + 0.8, rx, ry, rot, 0, TAU)
+      ctx.ellipse(x + dx + 0.7, y + dy + 0.7, rx, ry, rot, 0, TAU)
       ctx.fill()
-      ctx.fillStyle = `rgba(0,0,0,${dark})`
+      ctx.globalAlpha = alpha
+      ctx.fillStyle = poreShade
       ctx.beginPath()
       ctx.ellipse(x + dx, y + dy, rx, ry, rot, 0, TAU)
       ctx.fill()
+      ctx.globalAlpha = 1
     })
   }
 
@@ -552,6 +615,193 @@ function getSpongeTextures(hex: string): SpongeTextures {
 }
 
 // ---------------------------------------------------------------------------
+// Crema dintre blaturi: mousse cu bule de aer, dâre de sos și bucăți (fructe, nuci)
+// ---------------------------------------------------------------------------
+
+const fillingCache = new Map<string, THREE.CanvasTexture>()
+
+function shade(hex: string, amount: number): string {
+  const c = new THREE.Color(hex)
+  c.offsetHSL(0, 0, amount)
+  return `#${c.getHexString()}`
+}
+
+function getFillingTexture(hex: string, flavor?: FlavorColors): THREE.CanvasTexture {
+  const key = JSON.stringify([hex, flavor?.inclusions ?? null, flavor?.streaks ?? null])
+  const cached = fillingCache.get(key)
+  if (cached) return cached
+
+  const S = 512
+  const [canvas, ctx] = makeCanvas(S, S)
+  const rand = mulberry32(hashString(key))
+  ctx.fillStyle = hex
+  ctx.fillRect(0, 0, S, S)
+
+  // Mousse: tonuri ușor diferite, întinse pe orizontală (crema se întinde cu spatula)
+  for (let i = 0; i < 150; i++) {
+    const x = rand() * S
+    const y = rand() * S
+    const r = 10 + rand() * 34
+    const light = rand() < 0.5
+    drawWrapped(S, S, (dx, dy) => {
+      ctx.save()
+      ctx.translate(x + dx, y + dy)
+      ctx.scale(1.8, 0.6)
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r)
+      g.addColorStop(0, light ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)')
+      g.addColorStop(1, 'rgba(0,0,0,0)')
+      ctx.fillStyle = g
+      ctx.beginPath()
+      ctx.arc(0, 0, r, 0, TAU)
+      ctx.fill()
+      ctx.restore()
+    })
+  }
+
+  // Dâre de sos / curd, ondulate, mai mult pe orizontală
+  if (flavor?.streaks) {
+    for (let i = 0; i < 34; i++) {
+      const x = rand() * S
+      const y = rand() * S
+      const len = 40 + rand() * 110
+      const width = 1.5 + rand() * 3.5
+      const bend = (rand() - 0.5) * 40
+      drawWrapped(S, S, (dx, dy) => {
+        ctx.strokeStyle = flavor.streaks as string
+        ctx.globalAlpha = 0.35 + rand() * 0.35
+        ctx.lineWidth = width
+        ctx.lineCap = 'round'
+        ctx.beginPath()
+        ctx.moveTo(x + dx, y + dy)
+        ctx.quadraticCurveTo(x + dx + len / 2, y + dy + bend, x + dx + len, y + dy + bend * 0.3)
+        ctx.stroke()
+        ctx.globalAlpha = 1
+      })
+    }
+  }
+
+  // Bule de aer
+  for (let i = 0; i < 1800; i++) {
+    const x = rand() * S
+    const y = rand() * S
+    const r = 0.6 + Math.pow(rand(), 2) * 2.2
+    drawWrapped(S, S, (dx, dy) => {
+      ctx.fillStyle = 'rgba(0,0,0,0.13)'
+      ctx.beginPath()
+      ctx.ellipse(x + dx, y + dy, r * 1.3, r, 0, 0, TAU)
+      ctx.fill()
+    })
+  }
+
+  // Bucățile din cremă
+  const inc = flavor?.inclusions
+  if (inc) {
+    const pick = () => inc.colors[Math.floor(rand() * inc.colors.length)]
+    const amount = inc.amount ?? 1
+    if (inc.kind === 'cubes') {
+      for (let i = 0; i < 1000 * amount; i++) {
+        const x = rand() * S
+        const y = rand() * S
+        const w = 5 + rand() * 7
+        const h = w * (0.7 + rand() * 0.5)
+        const rot = (rand() - 0.5) * 0.9
+        const color = pick()
+        drawWrapped(S, S, (dx, dy) => {
+          ctx.save()
+          ctx.translate(x + dx, y + dy)
+          ctx.rotate(rot)
+          ctx.fillStyle = 'rgba(0,0,0,0.10)'
+          ctx.fillRect(-w / 2 + 1, -h / 2 + 1.5, w, h)
+          ctx.fillStyle = color
+          ctx.fillRect(-w / 2, -h / 2, w, h)
+          ctx.fillStyle = shade(color, 0.12)
+          ctx.fillRect(-w / 2, -h / 2, w, h * 0.28)
+          ctx.restore()
+        })
+      }
+    } else if (inc.kind === 'berries') {
+      for (let i = 0; i < 300 * amount; i++) {
+        const x = rand() * S
+        const y = rand() * S
+        const r = 4.5 + rand() * 4
+        const color = pick()
+        drawWrapped(S, S, (dx, dy) => {
+          // Sucul prelins în cremă, în jurul boabei
+          const g = ctx.createRadialGradient(x + dx, y + dy, r * 0.6, x + dx, y + dy, r * 2.4)
+          g.addColorStop(0, color + '66')
+          g.addColorStop(1, color + '00')
+          ctx.fillStyle = g
+          ctx.beginPath()
+          ctx.ellipse(x + dx, y + dy, r * 2.6, r * 1.6, 0, 0, TAU)
+          ctx.fill()
+          ctx.fillStyle = color
+          ctx.beginPath()
+          ctx.ellipse(x + dx, y + dy, r, r * 0.9, 0, 0, TAU)
+          ctx.fill()
+          ctx.fillStyle = 'rgba(255,255,255,0.28)'
+          ctx.beginPath()
+          ctx.arc(x + dx - r * 0.35, y + dy - r * 0.35, r * 0.28, 0, TAU)
+          ctx.fill()
+        })
+      }
+    } else if (inc.kind === 'bits') {
+      for (let i = 0; i < 1400 * amount; i++) {
+        const x = rand() * S
+        const y = rand() * S
+        const r = 1.2 + rand() * 2.6
+        const color = pick()
+        const pts = Array.from({ length: 6 }, (_, k) => {
+          const a = (k / 6) * TAU
+          const rr = r * (0.6 + rand() * 0.6)
+          return [Math.cos(a) * rr, Math.sin(a) * rr * 0.75]
+        })
+        drawWrapped(S, S, (dx, dy) => {
+          ctx.fillStyle = color
+          ctx.beginPath()
+          pts.forEach(([px, py], k) => (k ? ctx.lineTo(x + dx + px, y + dy + py) : ctx.moveTo(x + dx + px, y + dy + py)))
+          ctx.closePath()
+          ctx.fill()
+          // Semințe
+          ctx.fillStyle = 'rgba(250,225,190,0.7)'
+          ctx.fillRect(x + dx, y + dy, 1, 1)
+        })
+      }
+    } else {
+      for (let i = 0; i < 950 * amount; i++) {
+        const x = rand() * S
+        const y = rand() * S
+        const r = 1.6 + rand() * 2.6
+        const color = pick()
+        const pts = Array.from({ length: 5 }, (_, k) => {
+          const a = (k / 5) * TAU + rand() * 0.6
+          const rr = r * (0.7 + rand() * 0.5)
+          return [Math.cos(a) * rr, Math.sin(a) * rr]
+        })
+        drawWrapped(S, S, (dx, dy) => {
+          ctx.fillStyle = color
+          ctx.strokeStyle = shade(color, -0.18)
+          ctx.lineWidth = 1
+          ctx.beginPath()
+          pts.forEach(([px, py], k) => (k ? ctx.lineTo(x + dx + px, y + dy + py) : ctx.moveTo(x + dx + px, y + dy + py)))
+          ctx.closePath()
+          ctx.fill()
+          ctx.stroke()
+        })
+      }
+    }
+  }
+
+  const map = new THREE.CanvasTexture(canvas)
+  map.colorSpace = THREE.SRGBColorSpace
+  map.wrapS = THREE.RepeatWrapping
+  map.wrapT = THREE.RepeatWrapping
+  map.repeat.set(0.45, 0.45)
+  map.anisotropy = 8
+  fillingCache.set(key, map)
+  return map
+}
+
+// ---------------------------------------------------------------------------
 // Hook: obiect three.js creat o dată și eliberat automat
 // ---------------------------------------------------------------------------
 
@@ -568,8 +818,19 @@ function useDisposable<T extends { dispose(): void }>(factory: () => T, deps: De
 
 type SlabVariant = 'sponge' | 'filling' | 'butter' | 'ganache'
 
-function createSlabMaterial(variant: SlabVariant, color: string): THREE.Material {
+function createSlabMaterial(variant: SlabVariant, color: string, flavor?: FlavorColors): THREE.Material {
   switch (variant) {
+    case 'filling': {
+      const map = getFillingTexture(color, flavor)
+      return new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        map,
+        bumpMap: map,
+        bumpScale: 0.006,
+        roughness: 0.6,
+        metalness: 0,
+      })
+    }
     case 'sponge': {
       const t = getSpongeTextures(color)
       return new THREE.MeshStandardMaterial({
@@ -617,6 +878,10 @@ interface SlabProps {
   innerRadius?: number | null
   /** Margine neregulată (stil Naked) */
   wobble?: Wobble | null
+  /** Granițe ondulate între straturi */
+  wave?: LayerWave | null
+  /** Pentru cremă: bucățile și dârele aromei */
+  flavor?: FlavorColors
 }
 
 /** Grosimea cojii de cremă de pe pereți */
@@ -639,13 +904,29 @@ function Slab({
   part,
   innerRadius = null,
   wobble = null,
+  wave = null,
+  flavor,
 }: SlabProps) {
   const geometry = useDisposable(
-    () => createSlabGeometry(shape, radius, height, bevel, part, innerRadius, wobble),
+    () => createSlabGeometry(shape, radius, height, bevel, part, innerRadius, wobble, wave),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [shape, radius, height, bevel, part, innerRadius, wobble?.amp, wobble?.y0, wobble?.seed],
+    [
+      shape,
+      radius,
+      height,
+      bevel,
+      part,
+      innerRadius,
+      wobble?.amp,
+      wobble?.y0,
+      wobble?.seed,
+      wave?.below,
+      wave?.above,
+      wave?.seed,
+      wave?.amp,
+    ],
   )
-  const material = useDisposable(() => createSlabMaterial(variant, color), [variant, color])
+  const material = useDisposable(() => createSlabMaterial(variant, color, flavor), [variant, color, flavor])
 
   return <mesh geometry={geometry} material={material} position={[0, y, 0]} castShadow receiveShadow />
 }
@@ -1676,8 +1957,10 @@ function Tier({
           height={l.h}
           y={l.y}
           wobble={frosted ? null : { amp: l.kind === 'cream' ? 0.022 : 0.01, y0: y + l.y, seed: index * 7 + i }}
-          color={l.kind === 'sponge' ? flavor.sponge : flavor.filling}
+          wave={{ below: i === 0 ? null : i, above: i === layers.length - 1 ? null : i + 1, seed: index * 13 + 5, amp: 0.02 }}
+          color={l.kind === 'sponge' ? flavor.sponge : i === 3 && flavor.filling2 ? flavor.filling2 : flavor.filling}
           variant={l.kind === 'sponge' ? 'sponge' : 'filling'}
+          flavor={l.kind === 'cream' ? flavor : undefined}
           part={part}
         />
       ))}
